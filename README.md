@@ -90,6 +90,17 @@ directory (default data/export). Its parent must exist. Use --out to change it.
 The default display is human-readable. --format json or csv changes stdout,
 including the import/export summary. Both file formats are always exported.
 
+### Authentication references
+
+Artisan documents an API key workflow for importing ROEST roasts and beans.
+Its instructions point to https://connect.roestcoffee.com/settings/api.
+See https://docs.artisan.tools/web-platform/roasting/roasts/#roest-import and
+https://docs.artisan.tools/web-platform/inventory/beans/ for the import workflows.
+These describe the Artisan integration. They do not establish a header scheme,
+key lifetime, scope or refresh protocol for the endpoints used here. This client
+continues to use the verified bearer scheme. Do not assume an integration key
+can be substituted for a bearer token.
+
 For a 401 or 403 check account access and replace the token manually. Use chmod
 600 on the file. If network requests keep failing, check DNS and connectivity.
 Use a private working directory. Treat raw responses, comments, share identifiers,
@@ -132,6 +143,96 @@ changed rows atomically. Use --refresh for edits invisible to the listing or
 after model changes. A failed run can leave earlier records imported. Rerun
 the same scope to resume. Export reads live or replay data independently.
 Keep ranges small because exports assemble the selected data in memory.
+
+## Sensor configuration from a log
+
+Both listing entries and individual log responses expose sensor_config().
+This borrows the original metadata and requires no datapoints request.
+
+```rust
+use roest_rs::adapter::Log;
+
+fn print_probes(log: &Log) {
+    if let Some(config) = log.sensor_config() {
+        for sensor in config.enabled_sensors() {
+            println!("{}  {}", sensor.name, sensor.label.unwrap_or(sensor.name));
+        }
+    }
+}
+```
+
+Use config.label("tc0") for an explicit label, or config.sensor("tc0") for the
+type code, order, color and raw entry. The same view is available on a normalized
+Roast. Absent capability flags stay unknown. Probe counts do not define channel
+numbers. Channel::display_name() uses the configured label or the original key.
+Observed matches are reported separately in equal_to.
+
+## Discover profiles, sensors and events
+
+    roest catalog --machine 1 --batches 3-4
+    roest sensors 2 --format csv
+    roest timeline 2 --format json
+
+Use --raw data/export/raw with any of these commands to work offline. The
+default format is a terminal table. JSON and CSV preserve the source codes
+and structured fields. CLI examples use illustrative IDs.
+
+* catalog groups only the selected summaries by machine, profile, names and
+  profile type. Missing profiles stay unassigned. It makes no extra API calls
+  to enumerate an account. Use observations::catalog(&selection.roasts) from Rust.
+* sensors uses detail and telemetry. Capture::sensors() reports every source
+  field except log and url, plus probes from sensor_config.enabled_sensors.
+  Values counts non-null rows, including strings and zero. Null means an explicit
+  JSON null. Absent means the key was missing. Min/max use numbers only. A probe
+  match requires at least two rows, a changing signal and exact numeric equality
+  on every row in this capture. It does not establish a permanent wiring map.
+* timeline uses only log detail. Log::timeline() and Capture::timeline() preserve
+  source order, raw event payloads and unknown codes. Coincident fields are exact
+  matches with named offsets or UTC timestamps relative to start. The command
+  never creates events from a temperature curve or a nonzero crack signal.
+
+### Measurement reference
+
+ROEST describes the graph conventions in its roasting graph guide
+https://www.roestcoffee.com/support/getting-started/roasting-graph-explained-v2
+and adjustable parameters guide
+https://www.roestcoffee.com/support/getting-started/roasting-parameters-v2.
+These describe the instrument display. They do not specify every wire encoding.
+
+| Raw key | Interpretation and limits |
+| --- | --- |
+| msec | Elapsed milliseconds. Equal offsets preserve API order. |
+| bt, et | Bean and drum-air readings. ET is air inside the drum, distinct from exhaust. |
+| drum_temp, inlet_temp | Drum and inlet readings. No conversion of temperature scale. |
+| target | Profile-dependent setpoint. The graph can target air temperature, bean temperature or power. Treat schema 1 target_temperature as a legacy field name. |
+| heat, fan | Heater and exhaust fan settings. The graph presents percentages. The API scale is unverified. Fan does not measure air volume. |
+| rpm | Paddle drive revolutions per minute. Schema 1 uses drum_rpm. |
+| air_pressure | Source pressure. Reference, sign convention and unit unknown. |
+| crack | Values 0, 1 and 2 observed. Counting semantics unverified. |
+| rtdN, tcN | Raw RTD and thermocouple channels. Inspect configured labels per roast. |
+| pcb_temperature, pcb_humidity | Board readings. Constant zero humidity in the sample cannot distinguish a real zero from a placeholder. |
+| data_type, event_type | Opaque per-row codes, separate from the log events array. |
+
+The graph guide describes a 30-second BT window for rate of rise. The exported
+bean_rise_per_minute is an adjacent-sample calculation in source units per
+minute. It is not a replication of ROEST's graph algorithm.
+
+### Findings from the ten-roast sample
+
+There were three profile IDs and one opaque profile_type value (5). All ten
+logs linked machine and profile resources under /machines/{id}/ and
+/profiles/{id}/. The saved logs establish those links only. A follow-up request
+returned 401 even on a previously accessible log. No linked detail response
+schema or collection endpoint is assumed. All ten inventory links were null.
+
+* Across 3,095 rows, rtd2 matched bt, tc0 matched drum_temp and tc1 matched
+  inlet_temp exactly. The configuration also labeled tc2 as exhaust. tc3
+  reported readings without a configured label. No raw probe matched et
+  across all samples. Target was null in the final row of every roast.
+* The ten logs each had four events. Codes 0, 4, 5 and 1 coincided respectively
+  with start, dry end, first crack and drop/end. These are observations from
+  these logs. No global code table is inferred. Datapoint event_type was null
+  throughout, even when log events were present.
 
 ## Evidence and open questions
 

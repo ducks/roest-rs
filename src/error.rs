@@ -26,6 +26,8 @@ pub enum Error {
     Pagination,
     #[error("response does not match the requested record or machine")]
     Mismatch,
+    #[error("expected an events array in the roast log")]
+    InvalidEvents,
     #[error("invalid selection: {0}")]
     InvalidSelection(&'static str),
     #[error("ambiguous batch {0}")]

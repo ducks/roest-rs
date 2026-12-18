@@ -24,6 +24,15 @@ fn private_capture() {
             assert_eq!(sample.elapsed_ms, raw["msec"].as_i64());
             assert_eq!(sample.bean_temperature, raw["bt"].as_f64());
         }
+        for field in capture.sensors().unwrap() {
+            assert_eq!(
+                field.present + field.missing + field.nulls,
+                capture.samples.len()
+            );
+        }
+        if let Some(events) = capture.roast.events.as_array() {
+            assert_eq!(capture.timeline().unwrap().len(), events.len());
+        }
         count += 1;
     }
     assert!(count > 0, "expected at least one captured roast");

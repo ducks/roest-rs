@@ -13,7 +13,9 @@ src/error.rs
 src/lib.rs
 src/main.rs
 src/model.rs
+src/observations.rs
 src/query.rs
+src/sensors.rs
 tests/fixtures/log.json
 tests/fixtures/page.json
 tests/fixtures/points.json

@@ -30,6 +30,16 @@ enum Format {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// List machines and profiles observed in matching summaries
+    Catalog(Filter),
+    /// Report field coverage, configuration labels and exact probe matches
+    Sensors {
+        id: u64,
+    },
+    /// Show logged event codes alongside coincident timestamps
+    Timeline {
+        id: u64,
+    },
     Roasts(Filter),
     Roast {
         id: u64,
@@ -141,12 +151,57 @@ async fn main() -> Result<()> {
     let api = api.as_ref();
     let fmt = cli.format;
     match &cli.command {
-        Command::Roast { id } => {
+        Command::Catalog(f) => {
+            let rows = select(&cli, api, f, false).await?;
+            let groups = roest_rs::observations::catalog(&rows);
+            output(
+                fmt,
+                groups.iter().map(|g| json!(g)).collect(),
+                false,
+                || {
+                    for g in groups {
+                        println!(
+                            "Machine {} ({})  profile {} ({})  {} roasts  batches {}",
+                            g.machine_id,
+                            g.machine_name.as_deref().unwrap_or("?"),
+                            g.profile_id.as_deref().unwrap_or("?"),
+                            g.profile_name.as_deref().unwrap_or("?"),
+                            g.roast_ids.len(),
+                            g.batches
+                                .iter()
+                                .map(|v| v.map_or("?".into(), |b| b.to_string()))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        );
+                    }
+                },
+            )
+        }
+        Command::Roast { id } | Command::Timeline { id } => {
             let log = match api {
                 Some(a) => a.roast(*id).await?,
                 None => Response::parse(fs::read(cli.raw.unwrap().join(format!("{id}.json")))?)?,
             };
             ensure!(log.value.id == *id, "log mismatch");
+            if matches!(cli.command, Command::Timeline { .. }) {
+                let events = log.value.timeline()?;
+                return output(
+                    fmt,
+                    events.iter().map(|e| json!(e)).collect(),
+                    false,
+                    || {
+                        println!("Elapsed (s)  Code  Coincident fields");
+                        for e in events {
+                            println!(
+                                "{:>11}  {:>4}  {}",
+                                seconds(e.elapsed_ms),
+                                e.code,
+                                e.coincident_fields.join(", ")
+                            );
+                        }
+                    },
+                );
+            }
             let r = log.value.normalize();
             output(fmt, vec![json!(r)], true, || describe(&r))
         }
@@ -166,11 +221,53 @@ async fn main() -> Result<()> {
                 )
             })
         }
-        Command::Inspect { id } => {
+        Command::Inspect { id } | Command::Sensors { id } => {
             let c = match api {
                 Some(a) => Capture::fetch(a, *id).await?,
                 None => Capture::replay(cli.raw.as_ref().unwrap(), *id)?,
             };
+            if matches!(cli.command, Command::Sensors { .. }) {
+                let channels = c.sensors()?;
+                return output(
+                    fmt,
+                    channels.iter().map(|s| json!(s)).collect(),
+                    false,
+                    || {
+                        println!(
+                            "{id}  {} rows  ·  source units unless specified",
+                            c.samples.len()
+                        );
+                        println!(
+                            "{:<17} {:>6} {:>6} {:>6} {:>10} {:>10}  Interpretation",
+                            "Field", "Values", "Null", "Absent", "Min", "Max"
+                        );
+                        let number =
+                            |n: Option<f64>| n.map_or("—".to_owned(), |v| format!("{v:.3}"));
+                        for s in channels {
+                            print!(
+                                "{:<17} {:>6} {:>6} {:>6} {:>10} {:>10}  {}",
+                                s.field,
+                                s.present,
+                                s.nulls,
+                                s.missing,
+                                number(s.min),
+                                number(s.max),
+                                s.meaning
+                            );
+                            if let Some(unit) = s.unit {
+                                print!(" ({unit})")
+                            }
+                            if let Some(label) = s.configured_label {
+                                print!(" · {label}")
+                            }
+                            if !s.equal_to.is_empty() {
+                                print!(" · matches {}", s.equal_to.join(", "))
+                            }
+                            println!();
+                        }
+                    },
+                );
+            }
             let times: Vec<_> = c.samples.iter().filter_map(|p| p.elapsed_ms).collect();
             let duplicates = times.len() - times.iter().collect::<BTreeSet<_>>().len();
             let channels = c
