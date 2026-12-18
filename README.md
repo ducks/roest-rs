@@ -1,8 +1,14 @@
 # roest-rs
 
 Read ROEST Connect roasts into a portable dataset. The Rust crate is
-roest_rs and the Linux CLI is roest. This is a local preview with no automatic
-login, browser session, upstream writes or publishing.
+roest_rs and the Linux CLI is roest. The client uses read-only requests and requires
+no browser or automated login.
+
+## Install
+
+    cargo install roest-rs --locked
+
+Use a current stable Rust toolchain and a C compiler for bundled SQLite.
 
 ## Library
 
@@ -18,11 +24,11 @@ async fn load(id: u64) -> Result<Capture, Error> {
 }
 ```
 
-For a local library dependency use the path to your checkout.
+For the library alone, disable default features.
 
 ```toml
 [dependencies]
-roest-rs = { path = "../roest-rs", default-features = false }
+roest-rs = { version = "20261218.0.0", default-features = false }
 ```
 
 The default cli feature enables the executable and sqlite. Enable only

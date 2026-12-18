@@ -7,7 +7,6 @@ trap 'rm -rf "$tmp"' EXIT
 tar -xzf "target/package/roest-rs-$version.crate" -C "$tmp"
 cd "$tmp/roest-rs-$version"
 cp Cargo.toml.orig Cargo.toml
-sed -i 's/^publish = false$/publish = ["crates-io"]/' Cargo.toml
 cargo publish --dry-run --locked --registry crates-io
 cargo install --locked --offline --path . --root "$tmp/install"
 test "$("$tmp/install/bin/roest" --version)" = "roest $version"

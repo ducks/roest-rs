@@ -8,11 +8,11 @@ is x86_64 Linux. There is no automated publication job.
 
 From a trusted checkout run make setup and make rehearse. This runs the local
 release gate, compares the package inventory with scripts/crate-files, and
-extracts the verified archive into a temporary directory. Only the temporary
-manifest permits crates.io. Cargo runs publish with --dry-run and may contact
+extracts the verified archive into a temporary directory. Cargo runs
+publish with --dry-run and may contact
 the registry. The installation smoke test uses the locked offline dependency
 cache and a disposable install root. No ROEST account is required. The
-repository keeps publish = false. For a registry-free check with dependencies
+manifest restricts publication to crates.io. For a registry-free check with dependencies
 already cached, use CARGO_NET_OFFLINE=true make release-check.
 
 Review the actual archive under target/package, including Cargo.toml.orig,
@@ -21,7 +21,7 @@ cannot detect sensitive content inside an approved file. Never package data/,
 sample.env, token files, capture scripts or the private replay test. Rebuild
 from the reviewed version instead of distributing earlier preview archives.
 
-## Decisions before enabling publication
+## Preflight checks
 
 1. Verify both LICENSE-MIT and LICENSE-APACHE appear in the crate and binary
    archive. The license is MIT OR Apache-2.0. Review fixtures, the public source
@@ -36,7 +36,7 @@ from the reviewed version instead of distributing earlier preview archives.
 
 ## When authorized
 
-Set publish to ["crates-io"] only for the reviewed candidate. Update the
+Update the
 version, lockfile and notes together. Commit only approved files. Run
 make release-check and make rehearse on a clean revision. Run cargo publish
 --dry-run --locked --registry crates-io directly on that revision too. Review
