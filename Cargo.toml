@@ -1,0 +1,41 @@
+[package]
+name = "roest-rs"
+version = "20261218.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/ducks/roest-rs"
+keywords = ["coffee", "roasting", "roest", "telemetry"]
+categories = ["api-bindings", "command-line-utilities"]
+description = "Read-only ROEST coffee roast capture and portable export"
+include = ["LICENSE-MIT","LICENSE-APACHE","src/**","tests/replay.rs","tests/fixtures/*.json","README.md","CHANGELOG.md","Cargo.lock"]
+
+[[bin]]
+name = "roest"
+path = "src/main.rs"
+
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap", "sqlite", "tokio/rt-multi-thread", "tokio/macros"]
+sqlite = ["dep:rusqlite"]
+
+[dependencies]
+thiserror = "2"
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { optional = true, version = "4", features = ["derive","env"] }
+csv = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+rusqlite = { optional = true, version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tokio = { version = "1", features = ["time"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+tempfile = "3"
+wiremock = "0.6"

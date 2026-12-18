@@ -1,0 +1,82 @@
+{
+  "id": 2,
+  "first_comment": null,
+  "fc_temp": 202.67623901367188,
+  "end_temp": 205.17181396484375,
+  "charge_drum_temp": 132.716796875,
+  "end_drum_temp": 137.828125,
+  "machine_name": "Demo",
+  "machine_prod_type": 0,
+  "sensor_config": {
+    "has_inlet": true,
+    "has_drum": true,
+    "has_pressure": true,
+    "has_flow_rate": false,
+    "has_reversible_drum": true,
+    "rtd_count": 2,
+    "tc_count": 4,
+    "enabled_sensors": [
+      {
+        "name": "tc0",
+        "sensor_type": 2,
+        "order": null,
+        "color": null,
+        "label": "Drum"
+      },
+      {
+        "name": "tc1",
+        "sensor_type": 0,
+        "order": null,
+        "color": null,
+        "label": "Inlet"
+      },
+      {
+        "name": "tc2",
+        "sensor_type": 3,
+        "order": null,
+        "color": null,
+        "label": "Exhaust temp"
+      }
+    ]
+  },
+  "inventory_id": null,
+  "latest_cupping_score": null,
+  "end_timestamp": "2020-01-01T16:49:39.004000Z",
+  "firstcrack_timestamp": "2020-01-01T16:48:59.004000Z",
+  "drop_timestamp": "2020-01-01T16:49:39.004000Z",
+  "events": [
+    {
+      "type": 0,
+      "msec": 0
+    },
+    {
+      "type": 4,
+      "msec": 151000
+    },
+    {
+      "type": 5,
+      "msec": 286000
+    },
+    {
+      "type": 1,
+      "msec": 326000
+    }
+  ],
+  "batch_no": 3,
+  "start_timestamp": "2020-01-01T16:44:13.004000Z",
+  "event_flags": 62,
+  "profile_name": "Test",
+  "name": null,
+  "start_weight": 50.0,
+  "end_weight": null,
+  "whole_bean_color": null,
+  "ground_bean_color": null,
+  "green_bean_color": null,
+  "dryend_event_msec": 151000,
+  "firstcrack_event_msec": 286000,
+  "bean_name": null,
+  "version": 2,
+  "archived": false,
+  "machine": "https://api.roestcoffee.com/machines/1/",
+  "inventory": null
+}
