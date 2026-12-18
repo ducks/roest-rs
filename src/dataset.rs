@@ -156,6 +156,7 @@ pub fn export(out: &Path, records: &[Capture]) -> Result<()> {
     }
     let manifest = json!({"schema":1,"source":"roest","exporter":env!("CARGO_PKG_VERSION"),"roasts":roasts.len(),"samples":samples.len(),
  "units":{"timestamps":"UTC","durations":"ms","ratios":"fraction","drum_rpm":"rpm","bean_rise_per_minute":"source temperature units/min","other_measurements":"source units, unverified"},
+ "field_notes":{"target_temperature":"Source target may represent temperature or power, depending on profile","drum_rpm":"Agitator speed","fan":"Fan setting, not measured airflow","bean_rise_per_minute":"Adjacent bean temperature difference scaled to one minute"},
  "sha256":hashes});
     fs::write(
         out.join("manifest.json"),

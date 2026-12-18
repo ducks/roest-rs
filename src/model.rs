@@ -84,10 +84,13 @@ pub struct Sample {
     pub environmental_temperature: Option<f64>,
     pub drum_temperature: Option<f64>,
     pub inlet_temperature: Option<f64>,
+    /// Legacy schema 1 name for the source target. Depending on the profile,
+    /// this may be a power setpoint. Do not assume a temperature unit.
     pub target_temperature: Option<f64>,
     pub heater_power: Option<f64>,
     pub fan: Option<f64>,
     pub airflow: Option<f64>,
+    /// Legacy schema 1 name for the agitator drive speed in RPM.
     pub drum_rpm: Option<f64>,
     pub air_pressure: Option<f64>,
     pub crack: Value,

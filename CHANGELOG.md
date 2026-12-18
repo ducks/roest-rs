@@ -1,5 +1,9 @@
 # Release history
 
+## 20261218.0.1
+
+Added typed sensor configuration and label lookup on log summaries and normalized roasts. Added per-roast channel inspection, event timing correlations and machine/profile discovery from selected logs.
+
 ## 20261218.0.0
 
 Dual MIT or Apache-2.0 licensing. Added reusable discovery and date ranges, typed API errors, in-memory replay, and optional CLI and SQLite features.
