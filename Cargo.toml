@@ -18,6 +18,7 @@ path = "src/main.rs"
 required-features = ["cli"]
 
 [features]
+analysis = []
 default = ["cli"]
 cli = ["dep:rpassword", "dep:tempfile", "dep:zeroize", "dep:clap", "sqlite", "tokio/rt-multi-thread", "tokio/macros"]
 sqlite = ["dep:rusqlite"]

@@ -31,6 +31,8 @@
 //! Disable default features to omit the CLI and SQLite. The optional
 //! `sqlite` feature provides a local cache without requiring the CLI.
 pub mod adapter;
+#[cfg(feature = "analysis")]
+pub mod analysis;
 pub mod api;
 pub mod dataset;
 mod error;

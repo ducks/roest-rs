@@ -34,6 +34,24 @@ enum Format {
 }
 #[derive(Subcommand)]
 enum Command {
+    #[cfg(feature = "analysis")]
+    /// Compute an exact trailing-window rate of rise and event readings
+    Analyze {
+        id: u64,
+        #[arg(long, default_value_t = 30)]
+        window: u32,
+    },
+    #[cfg(feature = "analysis")]
+    /// Compare selected log IDs using the same window in seconds
+    Compare {
+        #[arg(num_args=2..,required=true)]
+        ids: Vec<u64>,
+        #[arg(long, default_value_t = 30)]
+        window: u32,
+    },
+    #[cfg(feature = "analysis")]
+    /// Summarize duration and development variability
+    Stats(Filter),
     /// Manage local ROEST Connect credentials
     #[command(subcommand)]
     Auth(auth::Auth),
@@ -201,6 +219,87 @@ async fn main() -> Result<()> {
     let api = api.as_ref();
     let fmt = cli.format;
     match &cli.command {
+        #[cfg(feature = "analysis")]
+        Command::Stats(filter) => {
+            let rows = select(&cli, api, filter, false).await?;
+            let s = roest_rs::analysis::statistics(&rows);
+            output(fmt, vec![json!(s)], true, || {
+                println!(
+                    "{} roasts                     n       mean     std dev",
+                    s.roasts
+                );
+                for (name, d, scale) in [
+                    ("Duration (s)", s.duration_ms, 0.001),
+                    ("Drying (s)", s.drying_ms, 0.001),
+                    ("Browning (s)", s.browning_ms, 0.001),
+                    ("Development (s)", s.development_ms, 0.001),
+                    ("Development (%)", s.development_ratio, 100.),
+                ] {
+                    let display =
+                        |v: Option<f64>| v.map_or("—".into(), |n| format!("{:.2}", n * scale));
+                    println!(
+                        "{name:<26} {:>5} {:>10} {:>10}",
+                        d.count,
+                        display(d.mean),
+                        display(d.population_sd)
+                    );
+                }
+            })
+        }
+        #[cfg(feature = "analysis")]
+        Command::Analyze { window, .. } | Command::Compare { window, .. } => {
+            let ids = match &cli.command {
+                Command::Analyze { id, .. } => std::slice::from_ref(id),
+                Command::Compare { ids, .. } => ids.as_slice(),
+                _ => unreachable!(),
+            };
+            ensure!(*window > 0, "window must be positive");
+            let mut results = Vec::new();
+            for &id in ids {
+                let c = read_capture(&cli, api, id).await?;
+                results.push(roest_rs::analysis::analyze(&c, i64::from(*window) * 1000)?);
+            }
+            output(
+                fmt,
+                results.iter().map(|a| json!(a)).collect(),
+                ids.len() == 1,
+                || {
+                    println!(
+                        "Window {window} s · bean temperatures in source units · rise per minute"
+                    );
+                    for a in results {
+                        let val = |n: Option<f64>| n.map_or("—".into(), |x| format!("{x:.2}"));
+                        println!(
+                            "Log {}  duration {} s  development {} s ({}%)",
+                            a.id,
+                            seconds(a.metrics.duration_ms),
+                            seconds(a.metrics.development_ms),
+                            val(a.metrics.development_ratio.map(|r| 100. * r))
+                        );
+                        for (name, point) in [
+                            ("Turning point (estimate)", a.estimated_turning_point),
+                            ("Dry end", a.dry_end),
+                            ("First crack", a.first_crack),
+                            ("Drop", a.drop),
+                        ] {
+                            if let Some(p) = point {
+                                println!(
+                                    "  {name:<25} {:>8} s   BT {:>8}   RoR {:>8}",
+                                    seconds(Some(p.elapsed_ms)),
+                                    val(p.bean),
+                                    val(p.rise_per_minute)
+                                );
+                            }
+                        }
+                        println!(
+                            "  Repeated times {} · missing times {} · missing BT {} · backward steps {}",
+                            a.duplicate_times, a.missing_times, a.missing_bean, a.backward_steps
+                        );
+                    }
+                },
+            )
+        }
+
         Command::Auth(action) => {
             ensure!(cli.raw.is_none(), "--raw cannot be combined with auth");
             auth::run(action, fmt).await

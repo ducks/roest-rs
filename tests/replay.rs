@@ -508,3 +508,40 @@ async fn interrupted_backfill_resumes_without_reloading_finished_roasts() {
     assert!(store.save(&rows[0], &capture(2)).is_err());
     assert_eq!(ro.capture(2).unwrap().unwrap().points, capture(2).points);
 }
+
+#[cfg(feature = "analysis")]
+#[test]
+fn analysis_windows_and_anomalies() {
+    use roest_rs::{Capture, analysis::*};
+    let raw=br#"[{"msec":0,"bt":100},{"msec":10000,"bt":40},{"msec":10000,"bt":50},
+ {"msec":30000,"bt":110},{"msec":40000,"bt":120},{"msec":35000,"bt":111},{"bt":10},{"msec":50000}]"#;
+    let c = Capture::from_raw(
+        2,
+        include_bytes!("fixtures/log.json").to_vec(),
+        raw.to_vec(),
+    )
+    .unwrap();
+    assert!(analyze(&c, 0).is_err());
+    let a = analyze(&c, 30000).unwrap();
+    assert_eq!(
+        (
+            a.missing_times,
+            a.duplicate_times,
+            a.missing_bean,
+            a.backward_steps
+        ),
+        (1, 1, 1, 1)
+    );
+    assert_eq!(a.estimated_turning_point.unwrap().bean, Some(50.));
+    assert_eq!(a.curve[2].rise_per_minute, Some(20.));
+    assert_eq!(a.curve[3].rise_per_minute, None);
+    assert_eq!(a.curve[4].rise_per_minute, Some(140.));
+    assert_eq!(a.drop.unwrap().bean, None);
+    assert_eq!(c.samples.len(), 8);
+    let mut missing = c.roast.clone();
+    missing.start = None;
+    let s = statistics(&[c.roast, missing]);
+    assert_eq!(s.duration_ms.count, 1);
+    assert_eq!(s.duration_ms.population_sd, Some(0.));
+    assert_eq!(statistics(&[]).duration_ms.mean, None);
+}
