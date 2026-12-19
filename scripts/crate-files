@@ -22,6 +22,7 @@ src/observations.rs
 src/profile.rs
 src/query.rs
 src/resources.rs
+src/schema.rs
 src/sensors.rs
 tests/fixtures/log.json
 tests/fixtures/page.json
