@@ -18,6 +18,8 @@ pub struct Page {
 #[serde(default)]
 #[derive(Default)]
 pub struct Metadata {
+    #[serde(flatten)]
+    pub recorded: Recorded,
     pub profile: Option<String>,
     pub profile_name: Option<String>,
     pub profile_data: Value,
@@ -146,4 +148,87 @@ pub fn samples(id: u64, start: Option<Time>, points: Vec<Point>) -> Result<Vec<S
             })
         })
         .collect()
+}
+
+/// Vendor fields outside the portable roast schema. Temperatures and color
+/// readings retain source units. Codes are identifiers, not enumerations.
+#[derive(Default, Deserialize, serde::Serialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct Recorded {
+    pub name: Option<String>,
+    pub batch_uuid: Option<Identifier>,
+    pub machine_slug: Option<String>,
+    pub machine_prod_type: Option<i64>,
+    pub archived: Option<bool>,
+    pub version: Option<u64>,
+    pub event_flags: Option<u64>,
+    pub inventory_id: Option<Identifier>,
+    pub charge_drum_temp: Option<f64>,
+    pub end_drum_temp: Option<f64>,
+    pub fc_temp: Option<f64>,
+    pub end_temp: Option<f64>,
+    pub green_bean_color: Option<Color>,
+    pub whole_bean_color: Option<Color>,
+    pub ground_bean_color: Option<Color>,
+    /// Sensitive sharing reference. Never emitted in serialized metadata.
+    #[serde(skip_serializing)]
+    pub share_uuid: Option<String>,
+    pub url: Option<String>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(untagged)]
+pub enum Identifier {
+    Number(u64),
+    Text(String),
+    Other(Value),
+}
+
+/// All three color fields were null in the initial captures.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(untagged)]
+pub enum Color {
+    Reading(f64),
+    Label(String),
+    Other(Value),
+}
+
+impl crate::Capture {
+    /// Recover vendor metadata from the preserved log without changing the neutral model.
+    pub fn recorded(&self) -> Result<Recorded, Error> {
+        serde_json::from_slice(&self.log).map_err(|e| Error::Decode {
+            line: e.line(),
+            column: e.column(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn recorded_fields_are_optional_and_preserve_unknown_colors() {
+        let mut v: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/log.json")).unwrap();
+        v["batch_uuid"] = 42.into();
+        v["share_uuid"] = "private".into();
+        v["whole_bean_color"] = serde_json::json!({"scale":"test"});
+        v["green_bean_color"] = 42.5.into();
+        v["profile_data"] = serde_json::json!({"profile_type":3,"reversed_drum_direction":false});
+        let log: Log = serde_json::from_value(v.clone()).unwrap();
+        let r = &log.meta.recorded;
+        assert!(matches!(r.batch_uuid, Some(Identifier::Number(42))));
+        assert_eq!(r.archived, Some(false));
+        assert_eq!(r.fc_temp, v["fc_temp"].as_f64());
+        assert!(r.ground_bean_color.is_none());
+        assert!(matches!(r.green_bean_color, Some(Color::Reading(42.5))));
+        assert_eq!(log.profile_snapshot().unwrap().type_code(), Some(3));
+        let out = serde_json::to_value(r).unwrap();
+        assert_eq!(out["whole_bean_color"], v["whole_bean_color"]);
+        assert!(out.get("share_uuid").is_none());
+        let c =
+            crate::Capture::from_raw(2, serde_json::to_vec(&v).unwrap(), b"[]".to_vec()).unwrap();
+        assert_eq!(c.recorded().unwrap().event_flags, Some(62));
+    }
 }

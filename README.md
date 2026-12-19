@@ -227,6 +227,16 @@ after model changes. A failed run can leave earlier records imported. Rerun
 the same scope to resume. Export reads live or replay data independently.
 Keep ranges small because exports assemble the selected data in memory.
 
+## Recorded metadata
+
+    roest metadata 2 --format json
+
+Use log.meta.recorded on summaries or details and Capture::recorded on saved
+responses. Temperatures, color values and numeric codes retain their source
+scale. Batch identifiers may be numeric despite the UUID field name.
+ProfileSnapshot::type_code and reversed_drum_direction read the embedded profile.
+Sharing identifiers stay out of serialized metadata. Raw captures remain private.
+
 ## Profile snapshots and linked details
 
 Use log.profile_snapshot() or roast.profile_snapshot() to read the ID, name,
