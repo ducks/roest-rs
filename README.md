@@ -288,3 +288,25 @@ toolchains is unverified.
 
 Choose either the MIT license (LICENSE-MIT) or the Apache License, Version 2.0
 (LICENSE-APACHE). The package uses the SPDX expression MIT OR Apache-2.0.
+
+## Optional analysis
+
+    cargo build --locked --features analysis
+    target/debug/roest analyze 2 --window 30
+    target/debug/roest compare 2 3 --window 15
+    target/debug/roest stats --machine 1 --batches 3-4
+
+All three accept --raw. For a library-only build enable
+analysis without default features. analysis::analyze accepts milliseconds.
+The CLI uses seconds. A 30-second window is the default. This is an exact
+endpoint difference scaled to one minute, with no interpolation or smoothing.
+An absent endpoint yields null. The analysis curve sorts timestamps and uses
+the last row at each offset. Missing BT, missing timestamps, backwards steps
+and duplicates are counted independently. Raw captures remain unchanged.
+
+Event temperatures and slopes use exact timestamps. The estimated turning point
+is the lowest strict local BT minimum after charge before dry end (fallback
+first crack, drop or end of available samples). It can be absent or sensitive
+to noise. Statistics report population standard deviation and the available
+count per metric. JSON uses milliseconds and ratios. Human output uses seconds
+and percentages. Temperatures retain the original scale.

@@ -6,6 +6,7 @@ LICENSE-APACHE
 LICENSE-MIT
 README.md
 src/adapter.rs
+src/analysis.rs
 src/api.rs
 src/api/tests.rs
 src/dataset.rs
