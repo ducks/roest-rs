@@ -404,3 +404,134 @@ mod study_tests {
         );
     }
 }
+
+/// Time origin for comparing recorded curves. The turning point is estimated.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
+pub enum Anchor {
+    Charge,
+    TurningPoint,
+    FirstCrack,
+    Drop,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Alignment {
+    pub anchor: Anchor,
+    pub reference_id: String,
+    pub id: String,
+    pub window_ms: i64,
+    pub reference_offset_ms: i64,
+    pub offset_ms: i64,
+    pub bean: Option<Difference>,
+    pub ror: Option<Difference>,
+    pub curve: Vec<AlignedReading>,
+}
+#[derive(Debug, Serialize)]
+pub struct AlignedReading {
+    pub relative_ms: i64,
+    pub reference_bt: Option<f64>,
+    pub bean: Option<f64>,
+    pub reference_ror: Option<f64>,
+    pub ror: Option<f64>,
+}
+fn offset(a: &Analysis, anchor: Anchor) -> Result<i64, Error> {
+    let point = match anchor {
+        Anchor::Charge => return Ok(0),
+        Anchor::TurningPoint => a.estimated_turning_point,
+        Anchor::FirstCrack => a.first_crack,
+        Anchor::Drop => a.drop,
+    };
+    point.map(|r| r.elapsed_ms).ok_or(Error::InvalidSelection(
+        "alignment marker missing or not representable in milliseconds",
+    ))
+}
+
+/// Match the union of timestamps without interpolation. Only matched values
+/// contribute to differences, computed as candidate minus reference.
+pub fn align(
+    reference: &Capture,
+    candidate: &Capture,
+    anchor: Anchor,
+    window_ms: i64,
+) -> Result<Alignment, Error> {
+    let a = analyze(reference, window_ms)?;
+    let b = analyze(candidate, window_ms)?;
+    let left = offset(&a, anchor)?;
+    let right = offset(&b, anchor)?;
+    let mut rows = BTreeMap::new();
+    for (source, shift, is_ref) in [(&a, left, true), (&b, right, false)] {
+        for p in &source.curve {
+            let t = p
+                .elapsed_ms
+                .checked_sub(shift)
+                .ok_or(Error::InvalidSelection("alignment overflow"))?;
+            let row = rows.entry(t).or_insert(AlignedReading {
+                relative_ms: t,
+                reference_bt: None,
+                bean: None,
+                reference_ror: None,
+                ror: None,
+            });
+            if is_ref {
+                row.reference_bt = p.bean;
+                row.reference_ror = p.rise_per_minute;
+            } else {
+                row.bean = p.bean;
+                row.ror = p.rise_per_minute;
+            }
+        }
+    }
+    let curve: Vec<_> = rows.into_values().collect();
+    Ok(Alignment {
+        anchor,
+        reference_id: a.id,
+        id: b.id,
+        window_ms,
+        reference_offset_ms: left,
+        offset_ms: right,
+        bean: difference(curve.iter().filter_map(|r| r.bean.zip(r.reference_bt))),
+        ror: difference(curve.iter().filter_map(|r| r.ror.zip(r.reference_ror))),
+        curve,
+    })
+}
+
+#[cfg(test)]
+mod alignment_tests {
+    use super::*;
+    #[test]
+    fn aligns_without_interpolation() {
+        let make = |points: &[u8]| {
+            Capture::from_raw(
+                2,
+                include_bytes!("../tests/fixtures/log.json").to_vec(),
+                points.to_vec(),
+            )
+            .unwrap()
+        };
+        let a = make(br#"[{"msec":0,"bt":30},{"msec":1000,"bt":10},{"msec":2000,"bt":12}]"#);
+        let mut b=make(br#"[{"msec":1000,"bt":32},{"msec":2000,"bt":99},{"msec":2000,"bt":12},{"msec":3000,"bt":14},{"msec":3100,"bt":null}]"#);
+        b.roast.first_crack = b
+            .roast
+            .first_crack
+            .map(|t| t + chrono::Duration::seconds(1));
+        for anchor in [Anchor::TurningPoint, Anchor::FirstCrack] {
+            let r = align(&a, &b, anchor, 1000).unwrap();
+            assert_eq!(r.offset_ms - r.reference_offset_ms, 1000);
+            assert_eq!(r.curve.len(), 4);
+            let d = r.bean.unwrap();
+            assert_eq!((d.pairs, d.mean_signed, d.rmse), (3, 2., 2.));
+            assert_eq!(r.ror.unwrap().rmse, 0.);
+        }
+        assert_eq!(
+            align(&a, &b, Anchor::Charge, 1000)
+                .unwrap()
+                .bean
+                .unwrap()
+                .pairs,
+            2
+        );
+        b.roast.drop = None;
+        assert!(align(&a, &b, Anchor::Drop, 1000).is_err());
+    }
+}

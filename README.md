@@ -559,6 +559,17 @@ to noise. Statistics report population standard deviation and the available
 count per metric. JSON uses milliseconds and ratios. Human output uses seconds
 and percentages. Temperatures retain the original scale.
 
+### Curve alignment
+
+    roest align 2 3 4 --by first-crack --window 15 --format json
+
+With the analysis feature, analysis::align compares each candidate to the
+first log. Choose charge (elapsed zero), turning-point (estimated), first-crack
+or drop. A missing marker fails the comparison. Negative offsets precede the
+marker. JSON retains unmatched times with null readings. Signed differences,
+MAE and RMSE use exact overlapping BT and RoR pairs in compatible source units.
+No match yields null statistics. RoR uses the specified window in seconds.
+
 ### Advanced curve analysis
 
     roest study 2 --reference 3 --window 15 --smooth 3 --format json
