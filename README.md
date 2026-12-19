@@ -461,6 +461,23 @@ to noise. Statistics report population standard deviation and the available
 count per metric. JSON uses milliseconds and ratios. Human output uses seconds
 and percentages. Temperatures retain the original scale.
 
+### Advanced curve analysis
+
+    roest study 2 --reference 3 --window 15 --smooth 3 --format json
+
+analysis::study computes net phase rates from exact BT endpoints and reports
+numeric crack signal statistics without interpreting the signal as a count.
+The reference compares BT at matching elapsed times with the last sample per
+offset. Use compatible units. Differences are actual minus reference, with
+mean signed error, mean absolute error and RMSE. Supply --target-channel bean,
+environment or heater only when the profile confirms its scale and meaning.
+
+The trailing RoR average uses --smooth consecutive readings. Missing RoR
+resets the average. Optional --min-reversal selects local minima (possible
+crash) and maxima (possible flick) between first crack and drop. Both adjacent
+differences must meet this threshold in source units per minute. These are
+sampling-sensitive heuristics. Missing markers produce no candidates.
+
 ## Artisan export
 
     cargo build --locked --features artisan

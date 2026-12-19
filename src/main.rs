@@ -44,6 +44,21 @@ enum Command {
         out: PathBuf,
     },
     #[cfg(feature = "analysis")]
+    /// Measure phase rates, optional target errors and reference differences
+    Study {
+        id: u64,
+        #[arg(long)]
+        reference: Option<u64>,
+        #[arg(long,default_value_t=30,value_parser=clap::value_parser!(u32).range(1..))]
+        window: u32,
+        #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u16).range(1..))]
+        smooth: u16,
+        #[arg(long)]
+        min_reversal: Option<f64>,
+        #[arg(long,value_parser=["bean","environment","heater"])]
+        target_channel: Option<String>,
+    },
+    #[cfg(feature = "analysis")]
     /// Compute an exact trailing-window rate of rise and event readings
     Analyze {
         id: u64,
@@ -262,6 +277,66 @@ async fn main() -> Result<()> {
             )
         }
 
+        #[cfg(feature = "analysis")]
+        Command::Study {
+            id,
+            reference,
+            window,
+            smooth,
+            min_reversal,
+            target_channel,
+        } => {
+            use roest_rs::analysis::{StudyOptions, TargetChannel, study};
+            let options = StudyOptions {
+                window_ms: i64::from(*window) * 1000,
+                smooth_samples: usize::from(*smooth),
+                min_reversal: *min_reversal,
+                target: target_channel.as_deref().map(|s| match s {
+                    "bean" => TargetChannel::Bean,
+                    "environment" => TargetChannel::Environment,
+                    _ => TargetChannel::Heater,
+                }),
+            };
+            let c = read_capture(&cli, api, *id).await?;
+            let other = match reference {
+                Some(other) if other != id => Some(read_capture(&cli, api, *other).await?),
+                _ => None,
+            };
+            let report = study(&c, other.as_ref().or(reference.map(|_| &c)), options)?;
+            output(fmt, vec![json!(report)], true, || {
+                let value = |v: Option<f64>| v.map_or("—".into(), |x| format!("{x:.2}"));
+                println!(
+                    "Log {id}  phase RoR (source units/min)  drying {}  browning {}  development {}",
+                    value(report.phase_ror.drying),
+                    value(report.phase_ror.browning),
+                    value(report.phase_ror.development)
+                );
+                println!(
+                    "Crack signal  n={}  mean {}",
+                    report.crack_signal.count,
+                    value(report.crack_signal.mean)
+                );
+                for (label, d) in [
+                    ("Reference BT", report.reference_bt),
+                    ("Target", report.target_error),
+                ] {
+                    if let Some(d) = d {
+                        println!(
+                            "{label}  n={}  RMSE {:.3}  mean error {:.3}",
+                            d.pairs, d.rmse, d.mean_signed
+                        );
+                    }
+                }
+                for r in report.candidates {
+                    println!(
+                        "{} s  possible {}  prominence {:.2}",
+                        seconds(Some(r.elapsed_ms)),
+                        r.kind,
+                        r.prominence
+                    );
+                }
+            })
+        }
         #[cfg(feature = "analysis")]
         Command::Stats(filter) => {
             let rows = select(&cli, api, filter, false).await?;
