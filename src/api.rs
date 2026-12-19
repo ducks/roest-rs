@@ -27,6 +27,7 @@ pub struct Api {
     client: Client,
     base: Url,
     auth: HeaderValue,
+    expires_at: Option<i64>,
 }
 impl Api {
     /// Read ROEST_TOKEN first, then ROEST_TOKEN_FILE if unset.
@@ -46,7 +47,36 @@ impl Api {
         if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
             return Err(Error::TokenPermissions);
         }
-        Self::from_token(&std::io::read_to_string(file)?)
+        Self::from_session(&std::io::read_to_string(file)?)
+    }
+    /// Accept a plain token or a CLI session containing an absolute Unix expiry.
+    pub fn from_session(value: &str) -> Result<Self> {
+        if !value.trim_start().starts_with('{') {
+            return Self::from_token(value);
+        }
+        #[derive(serde::Deserialize)]
+        struct Session<'a> {
+            access_token: &'a str,
+            expires_at: i64,
+        }
+        let session: Session = serde_json::from_str(value).map_err(|_| Error::InvalidToken)?;
+        let mut api = Self::from_token(session.access_token)?;
+        api.expires_at = Some(session.expires_at);
+        api.check_expiry()?;
+        Ok(api)
+    }
+    /// Unix timestamp, when returned by the login service.
+    pub fn expires_at(&self) -> Option<i64> {
+        self.expires_at
+    }
+    fn check_expiry(&self) -> Result<()> {
+        if self
+            .expires_at
+            .is_some_and(|t| t <= chrono::Utc::now().timestamp())
+        {
+            return Err(Error::Expired);
+        }
+        Ok(())
     }
     /// Use a caller-provided token without changing process-wide variables.
     pub fn from_token(token: &str) -> Result<Self> {
@@ -70,10 +100,12 @@ impl Api {
             client,
             base: Url::parse(origin).map_err(|_| Error::Initialization)?,
             auth,
+            expires_at: None,
         })
     }
     async fn get<T: DeserializeOwned>(&self, url: Url) -> Result<Response<T>> {
         for attempt in 0..3 {
+            self.check_expiry()?;
             let mut wait = Duration::from_millis(300 << attempt);
             let response = self
                 .client

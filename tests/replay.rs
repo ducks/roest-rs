@@ -251,3 +251,94 @@ fn configured_labels_are_independent_of_matching_values() {
     assert!(roest_rs::SensorConfig::from_value(&Value::Null).is_none());
     assert_eq!(c.roast.sensor_config, raw["sensor_config"]);
 }
+
+#[cfg(feature = "cli")]
+#[test]
+fn cli_auth_status_and_login_errors_do_not_disclose_input() {
+    use std::{io::Write, os::unix::fs::PermissionsExt, process::Stdio};
+    let tmp = tempfile::tempdir().unwrap();
+    let cmd = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_roest"));
+        c.env_clear().env("XDG_CONFIG_HOME", tmp.path()).arg("auth");
+        c
+    };
+    let path = tmp.path().join("roest/auth");
+    assert!(!cmd().arg("status").output().unwrap().status.success());
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "mock-previous").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let out = cmd().args(["status", "--format", "json"]).output().unwrap();
+    assert!(out.status.success());
+    let status: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(status["status"], "configured, unchecked");
+    assert_eq!(status["source"], "file");
+    let input = "mock-invalid value";
+    let mut child = cmd()
+        .args(["login", "--stdin", "--roast", "2"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let failed = child.wait_with_output().unwrap();
+    assert!(!failed.status.success());
+    for o in [out, failed] {
+        for b in [o.stdout, o.stderr] {
+            assert!(!String::from_utf8_lossy(&b).contains("mock-"));
+        }
+    }
+    assert!(fs::read(&path).unwrap() == b"mock-previous");
+    let override_status = cmd()
+        .env("ROEST_TOKEN", "mock-override")
+        .args(["status", "--format", "json"])
+        .output()
+        .unwrap();
+    assert!(override_status.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&override_status.stdout).unwrap()["source"],
+        "ROEST_TOKEN"
+    );
+    assert!(
+        !cmd()
+            .args(["status", "--raw", "."])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[cfg(feature = "cli")]
+#[test]
+fn connect_login_is_interactive_and_exclusive() {
+    let dir = tempfile::tempdir().unwrap();
+    for flag in [None, Some("--stdin"), Some("--open")] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roest"));
+        cmd.env_clear().env("HOME", dir.path()).args([
+            "auth",
+            "login",
+            "--connect",
+            "--roast",
+            "2",
+        ]);
+        if let Some(extra) = flag {
+            cmd.arg(extra);
+        }
+        let out = cmd.output().unwrap();
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(if flag.is_some() {
+                "cannot be used"
+            } else {
+                "interactive terminal"
+            })
+        );
+        assert!(!dir.path().join(".config/roest/auth").exists());
+    }
+}

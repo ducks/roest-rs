@@ -4,6 +4,8 @@
 pub enum Error {
     #[error("set ROEST_TOKEN_FILE or ROEST_TOKEN")]
     MissingToken,
+    #[error("session expired, run roest auth login again")]
+    Expired,
     #[error("expected a single bearer token")]
     InvalidToken,
     #[error("use a private regular token file (chmod 600)")]
