@@ -251,3 +251,55 @@ fn configured_labels_are_independent_of_matching_values() {
     assert!(roest_rs::SensorConfig::from_value(&Value::Null).is_none());
     assert_eq!(c.roast.sensor_config, raw["sensor_config"]);
 }
+
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn interrupted_backfill_resumes_without_reloading_finished_roasts() {
+    use roest_rs::{Capture, RoastQuery, dataset::Store};
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("test.sqlite");
+    assert!(Store::read_only(&db).is_err());
+    let store = Store::open(&db).unwrap();
+    let capture = |id: u64| {
+        let mut log: Value = serde_json::from_str(include_str!("fixtures/log.json")).unwrap();
+        log["id"] = id.into();
+        log["batch_no"] = id.into();
+        Capture::from_raw(
+            id,
+            serde_json::to_vec(&log).unwrap(),
+            include_bytes!("fixtures/points.json").to_vec(),
+        )
+        .unwrap()
+    };
+    let rows = [capture(1).roast, capture(2).roast];
+    let first = store
+        .sync_with(&rows, false, async |id| {
+            anyhow::ensure!(id == 1, "interrupted");
+            Ok(capture(id))
+        })
+        .await;
+    assert!(first.is_err());
+    drop(store);
+    let store = Store::open(&db).unwrap();
+    let resumed = store
+        .sync_with(&rows, false, async |id| {
+            assert_eq!(id, 2);
+            Ok(capture(id))
+        })
+        .await
+        .unwrap();
+    assert_eq!((resumed.roasts, resumed.reused), (2, 1));
+    let ro = Store::read_only(&db).unwrap();
+    let q = RoastQuery::new(1).batches(1..=2);
+    assert_eq!(ro.query(&q).unwrap().len(), 2);
+    assert!(ro.query(&RoastQuery::new(2)).unwrap().is_empty());
+    assert!(
+        ro.query(&RoastQuery::new(1).since("2021-01-01".parse().unwrap()))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(ro.query(&RoastQuery::new(1).batches(1..=3)).is_err());
+    assert!(ro.save(&rows[0], &capture(1)).is_err());
+    assert!(store.save(&rows[0], &capture(2)).is_err());
+    assert_eq!(ro.capture(2).unwrap().unwrap().points, capture(2).points);
+}

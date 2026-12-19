@@ -288,3 +288,20 @@ toolchains is unverified.
 
 Choose either the MIT license (LICENSE-MIT) or the Apache License, Version 2.0
 (LICENSE-APACHE). The package uses the SPDX expression MIT OR Apache-2.0.
+
+## Offline queries and backfills
+
+    roest sync --machine 1 --batches 3-4 --db data/journal.sqlite
+    roest --offline-db data/journal.sqlite roasts --machine 1
+    roest --offline-db data/journal.sqlite inspect 2
+    roest --offline-db data/journal.sqlite export --machine 1 --batches 3-4 --out data/copy
+
+Store::read_only opens an existing SQLite database. Store::query accepts the
+same RoastQuery filters as discovery and scans all matching local metadata.
+Store::capture reconstructs one record from its original bodies. No credentials
+are required in offline mode. Sync cannot use it.
+
+Store::sync_with accepts selected summaries and an async fetch function.
+Each complete record commits separately. Repeat a failed sync with identical
+filters to resume. Finished records whose summaries still match are counted
+without downloading or decoding telemetry. Use --refresh for invisible edits.

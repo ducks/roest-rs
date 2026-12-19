@@ -88,6 +88,7 @@ impl Store {
             .map_err(Into::into)
     }
     pub fn save(&self, summary: &Roast, c: &Capture) -> Result<()> {
+        c.check_summary(summary)?;
         self.0.execute(
             "INSERT OR REPLACE INTO roasts VALUES(?,?,?,?,?,?)",
             params![
@@ -163,4 +164,132 @@ pub fn export(out: &Path, records: &[Capture]) -> Result<()> {
         serde_json::to_vec_pretty(&manifest)?,
     )?;
     Ok(())
+}
+
+impl Capture {
+    /// Validate that a selected summary identifies this capture.
+    pub fn check_summary(&self, summary: &Roast) -> Result<()> {
+        ensure!(
+            self.roast.id == summary.id
+                && self.roast.machine_id == summary.machine_id
+                && self.roast.batch == summary.batch
+                && self.roast.start == summary.start,
+            "detail differs from listing"
+        );
+        ensure!(
+            !self.samples.is_empty(),
+            "empty telemetry for {}",
+            self.roast.id
+        );
+        Ok(())
+    }
+}
+
+#[cfg(feature = "sqlite")]
+#[derive(Debug, Default, serde::Serialize)]
+pub struct SyncReport {
+    pub roasts: usize,
+    pub samples: usize,
+    pub reused: usize,
+}
+#[cfg(feature = "sqlite")]
+impl Store {
+    /// Open an existing cache without creating a database or changing its schema.
+    pub fn read_only(path: &Path) -> Result<Self> {
+        Ok(Self(Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?))
+    }
+    /// Rebuild one record from the two original response bodies.
+    pub fn capture(&self, id: u64) -> Result<Option<Capture>> {
+        let row = self
+            .0
+            .query_row(
+                "SELECT log,points FROM roasts WHERE id=?",
+                [id.to_string()],
+                |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?)),
+            )
+            .optional()?;
+        row.map(|(l, p)| Capture::from_raw(id, l, p))
+            .transpose()
+            .map_err(Into::into)
+    }
+    /// Select normalized metadata only. Remote page limits do not truncate the cache.
+    pub fn query(&self, q: &crate::RoastQuery) -> Result<Vec<Roast>> {
+        q.validate()?;
+        let mut stmt = self.0.prepare(
+            "SELECT normalized FROM roasts
+          WHERE json_extract(normalized,'$.machine_id')=?1
+            AND (?2 IS NULL OR substr(json_extract(normalized,'$.start'),1,10)>=?2)
+            AND (?3 IS NULL OR substr(json_extract(normalized,'$.start'),1,10)<=?3)
+            AND (?4 IS NULL OR json_extract(normalized,'$.batch') BETWEEN ?4 AND ?5)",
+        )?;
+        let mut rows = vec![];
+        let mut batches = BTreeSet::new();
+        let mut result = stmt.query(params![
+            q.machine.to_string(),
+            q.since.map(|x| x.to_string()),
+            q.until.map(|x| x.to_string()),
+            q.batches.as_ref().map(|r| *r.start()),
+            q.batches.as_ref().map(|r| *r.end())
+        ])?;
+        while let Some(row) = result.next()? {
+            let roast: Roast = serde_json::from_str(&row.get::<_, String>(0)?)?;
+            if q.batches.is_some()
+                && let Some(b) = roast.batch
+                && !batches.insert(b)
+            {
+                return Err(Error::AmbiguousBatch(b).into());
+            }
+            rows.push(roast);
+        }
+        if q.batches
+            .as_ref()
+            .is_some_and(|r| r.clone().count() != batches.len())
+        {
+            return Err(Error::IncompleteRange.into());
+        }
+        rows.sort_by_key(|r| (r.batch, r.start));
+        Ok(rows)
+    }
+
+    /// Import explicit selections, committing each complete record independently.
+    /// Retry with the same selection to resume. Finished unchanged rows skip fetch.
+    pub async fn sync_with(
+        &self,
+        rows: &[Roast],
+        refresh: bool,
+        mut fetch: impl AsyncFnMut(u64) -> Result<Capture>,
+    ) -> Result<SyncReport> {
+        let mut report = SyncReport::default();
+        let mut seen = BTreeSet::new();
+        for row in rows {
+            let id = row.id.parse::<u64>()?;
+            if !seen.insert(id) {
+                continue;
+            }
+            let cached = if refresh || row.end.is_none() {
+                None
+            } else {
+                self.0
+                    .query_row(
+                        "SELECT json_array_length(samples) FROM roasts WHERE id=? AND summary=?",
+                        params![row.id, serde_json::to_vec(row)?],
+                        |r| r.get::<_, usize>(0),
+                    )
+                    .optional()?
+            };
+            if let Some(count) = cached.filter(|n| *n > 0) {
+                report.reused += 1;
+                report.samples += count;
+            } else {
+                let record = fetch(id).await?;
+                self.save(row, &record)?;
+                report.samples += record.samples.len();
+            }
+            report.roasts += 1;
+        }
+        Ok(report)
+    }
 }

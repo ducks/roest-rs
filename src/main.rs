@@ -19,6 +19,9 @@ struct Cli {
     /// Replay saved responses without credentials or network access
     #[arg(long, global = true)]
     raw: Option<PathBuf>,
+    /// Query an existing SQLite cache without network access
+    #[arg(long, global = true, conflicts_with = "raw")]
+    offline_db: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -96,6 +99,9 @@ async fn select(cli: &Cli, api: Option<&Api>, f: &Filter, save: bool) -> Result<
     if let Some(b) = &f.batches {
         query = query.batches(range(b)?)
     }
+    if let Some(db) = &cli.offline_db {
+        return Store::read_only(db)?.query(&query);
+    }
     let result = match api {
         Some(api) => query.list(api).await?,
         None => query.replay(cli.raw.as_ref().unwrap()).await?,
@@ -144,10 +150,31 @@ fn describe(row: &Roast) {
 fn seconds(ms: Option<i64>) -> String {
     ms.map_or("?".into(), |v| (v as f64 / 1000.).to_string())
 }
+async fn read_capture(cli: &Cli, api: Option<&Api>, id: u64) -> Result<Capture> {
+    if let Some(a) = api {
+        return Ok(Capture::fetch(a, id).await?);
+    }
+    if let Some(dir) = &cli.raw {
+        return Ok(Capture::replay(dir, id)?);
+    }
+    Store::read_only(cli.offline_db.as_ref().context("missing offline source")?)?
+        .capture(id)?
+        .context("roast absent from cache")
+}
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    let api = cli.raw.is_none().then(Api::from_env).transpose()?;
+    if cli.offline_db.is_some() {
+        ensure!(
+            !matches!(cli.command, Command::Sync { .. }),
+            "--offline-db is for reading only"
+        );
+    }
+    let api = if cli.offline_db.is_none() && cli.raw.is_none() {
+        Some(Api::from_env()?)
+    } else {
+        None
+    };
     let api = api.as_ref();
     let fmt = cli.format;
     match &cli.command {
@@ -180,6 +207,9 @@ async fn main() -> Result<()> {
         Command::Roast { id } | Command::Timeline { id } => {
             let log = match api {
                 Some(a) => a.roast(*id).await?,
+                None if cli.offline_db.is_some() => {
+                    Response::parse(read_capture(&cli, None, *id).await?.log)?
+                }
                 None => Response::parse(fs::read(cli.raw.unwrap().join(format!("{id}.json")))?)?,
             };
             ensure!(log.value.id == *id, "log mismatch");
@@ -208,6 +238,9 @@ async fn main() -> Result<()> {
         Command::Datapoints { id } => {
             let p = match api {
                 Some(a) => a.datapoints(*id).await?,
+                None if cli.offline_db.is_some() => {
+                    Response::parse(read_capture(&cli, None, *id).await?.points)?
+                }
                 None => Response::parse(fs::read(
                     cli.raw.unwrap().join(format!("{id}-points.json")),
                 )?)?,
@@ -222,10 +255,7 @@ async fn main() -> Result<()> {
             })
         }
         Command::Inspect { id } | Command::Sensors { id } => {
-            let c = match api {
-                Some(a) => Capture::fetch(a, *id).await?,
-                None => Capture::replay(cli.raw.as_ref().unwrap(), *id)?,
-            };
+            let c = read_capture(&cli, api, *id).await?;
             if matches!(cli.command, Command::Sensors { .. }) {
                 let channels = c.sensors()?;
                 return output(
@@ -309,52 +339,30 @@ async fn main() -> Result<()> {
                 .mode(0o700)
                 .recursive(true)
                 .create("data")?;
-            let store = if let Command::Sync { db, .. } = &cli.command {
-                Some(Store::open(db)?)
-            } else {
-                None
-            };
             let rows = select(&cli, api, filter, true).await?;
-            let mut records = vec![];
-            let mut reused = 0;
-            for row in rows {
-                let id = row.id.parse()?;
-                let cached = match &store {
-                    Some(s)
-                        if !matches!(cli.command, Command::Sync { refresh: true, .. })
-                            && row.end.is_some() =>
-                    {
-                        s.load(id, &row)?
-                    }
-                    _ => None,
-                };
-                let c = if let Some(c) = cached {
-                    reused += 1;
-                    c
-                } else {
-                    let c = match api {
-                        Some(a) => Capture::fetch(a, id).await?,
-                        None => Capture::replay(cli.raw.as_ref().unwrap(), id)?,
-                    };
-                    ensure!(
-                        c.roast.machine_id == row.machine_id
-                            && c.roast.batch == row.batch
-                            && c.roast.start == row.start,
-                        "detail differs from listing"
-                    );
-                    ensure!(!c.samples.is_empty(), "empty telemetry for {id}");
-                    if let Some(s) = &store {
-                        s.save(&row, &c)?;
-                    }
-                    c
-                };
-                records.push(c);
-            }
-            if let Command::Export { out, .. } = &cli.command {
-                dataset::export(out, &records)?;
-            }
-            let count = records.len();
-            let points: usize = records.iter().map(|c| c.samples.len()).sum();
+            let (count, points, reused) = if let Command::Sync { db, refresh, .. } = &cli.command {
+                let report = Store::open(db)?
+                    .sync_with(&rows, *refresh, async |id| {
+                        read_capture(&cli, api, id).await
+                    })
+                    .await?;
+                (report.roasts, report.samples, report.reused)
+            } else {
+                let mut records = vec![];
+                for row in rows {
+                    let c = read_capture(&cli, api, row.id.parse()?).await?;
+                    c.check_summary(&row)?;
+                    records.push(c);
+                }
+                if let Command::Export { out, .. } = &cli.command {
+                    dataset::export(out, &records)?;
+                }
+                (
+                    records.len(),
+                    records.iter().map(|c| c.samples.len()).sum(),
+                    0,
+                )
+            };
             let action = if syncing { "synced" } else { "exported" };
             output(
                 fmt,
