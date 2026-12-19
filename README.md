@@ -444,6 +444,23 @@ The two singular commands fetch one log then follow its validated link only.
 These live detail reads are provisional. Human output omits sensitive fields,
 while JSON and CSV expose private detail. No additional routes are assumed.
 
+## Inventory and cupping records
+
+    roest quality 2 --format json
+    roest --raw data/export/raw quality 2
+
+Quality::from_log and Capture::quality retain inventory IDs and payloads,
+the latest score and the general first comment. No session or score scale
+is inferred. Quality works with live details, raw log files and SQLite.
+
+For provider-confirmed collection paths only, set ROEST_INVENTORY_PATH or
+ROEST_CUPPING_PATH and run roest inventory-items or roest cuppings. These
+explicit requests may include account-wide data. No routes are built in.
+Use a slash-delimited path with leading and trailing slashes and no host,
+query or credentials. Api::collection accepts a validated CollectionPath.
+One page is read. Arrays and results envelopes are supported with opaque
+object fields and original response bytes. Live schemas remain unverified.
+
 ## Offline queries and backfills
 
     roest sync --machine 1 --batches 3-4 --db data/journal.sqlite

@@ -262,6 +262,15 @@ impl Api {
         Ok(response)
     }
 
+    /// Fetch one explicitly configured inventory or cupping collection.
+    /// The raw response is retained. Links in a response are never followed.
+    pub async fn collection(
+        &self,
+        path: &crate::resources::CollectionPath,
+    ) -> Result<Response<crate::resources::Collection>> {
+        self.get(self.endpoint(path.path())?).await
+    }
+
     /// Explicitly request the machine linked by this log. No enumeration.
     ///
     /// The link is observed in real logs. The response shape is provisional:

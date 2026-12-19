@@ -28,6 +28,27 @@ async fn pages_and_origin() {
     }
 }
 #[tokio::test]
+async fn collection_stays_on_origin_and_never_follows_links() {
+    use crate::resources::CollectionPath;
+    let server = MockServer::start().await;
+    let api = Api::new(&server.uri(), "synthetic-only").unwrap();
+    let body = r#"{"results":[{"future":7}],"next":"https://example.org/","additional":true}"#;
+    Mock::given(method("GET"))
+        .and(path("/fixture/"))
+        .respond_with(Reply::new(200).set_body_string(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let r = api
+        .collection(&CollectionPath::new("/fixture/").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(r.raw, body.as_bytes());
+    assert_eq!(r.value.rows()[0]["future"], 7);
+    assert!(r.value.has_next());
+}
+
+#[tokio::test]
 async fn errors_and_retry() {
     let s = MockServer::start().await;
     let a = Api::new(&s.uri(), "mock-only").unwrap();

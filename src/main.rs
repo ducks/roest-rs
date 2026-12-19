@@ -70,6 +70,14 @@ enum Command {
     Machines(Filter),
     /// Show historical profile snapshots for each selected roast
     Profiles(Filter),
+    /// Inspect recorded inventory, latest score and comments for a single log
+    Quality {
+        id: u64,
+    },
+    /// Read the first page at the configured inventory collection path
+    InventoryItems,
+    /// Read the first page at the configured cupping collection path
+    Cuppings,
     /// List available coffee and inventory references from logs
     Inventory(Filter),
     /// Follow a selected log's machine link, returning live settings
@@ -368,6 +376,62 @@ async fn main() -> Result<()> {
                     "Linked resource {id} · {fields} fields · use --format json for private details"
                 )
             })
+        }
+        Command::Quality { id } => {
+            use roest_rs::resources::Quality;
+            let q = if let Some(a) = api {
+                Quality::from_log(*id, &a.roast(*id).await?.raw)?
+            } else if let Some(dir) = &cli.raw {
+                Quality::from_log(*id, &fs::read(dir.join(format!("{id}.json")))?)?
+            } else {
+                read_capture(&cli, None, *id).await?.quality()?
+            };
+            output(fmt, vec![json!(q)], true, || {
+                println!(
+                    "Log {}  bean {}  inventory {}  latest score {}",
+                    id,
+                    q.bean_name.as_deref().unwrap_or("?"),
+                    q.inventory_id,
+                    q.latest_cupping_score
+                );
+                if !q.first_comment.is_null() {
+                    println!("First comment  {}", q.first_comment);
+                }
+            })
+        }
+        Command::InventoryItems | Command::Cuppings => {
+            let var = if matches!(cli.command, Command::Cuppings) {
+                "ROEST_CUPPING_PATH"
+            } else {
+                "ROEST_INVENTORY_PATH"
+            };
+            let path = roest_rs::resources::CollectionPath::new(
+                &std::env::var(var)
+                    .with_context(|| format!("set {var} to a confirmed collection path"))?,
+            )?;
+            let page = api
+                .context("collections require live access")?
+                .collection(&path)
+                .await?
+                .value;
+            if page.has_next() {
+                eprintln!("More results available. Only the first page was requested.")
+            }
+            output(
+                fmt,
+                page.rows().iter().cloned().map(Value::Object).collect(),
+                false,
+                || {
+                    println!("{} records on this page", page.rows().len());
+                    for row in page.rows() {
+                        println!(
+                            "{}  {}",
+                            row.get("id").unwrap_or(&Value::Null),
+                            row.get("name").and_then(Value::as_str).unwrap_or("unnamed")
+                        );
+                    }
+                },
+            )
         }
         Command::Machines(f) | Command::Profiles(f) | Command::Inventory(f) => {
             use roest_rs::resources;
