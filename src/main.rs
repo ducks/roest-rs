@@ -30,6 +30,15 @@ enum Format {
 }
 #[derive(Subcommand)]
 enum Command {
+    #[cfg(feature = "artisan")]
+    /// Export one unsigned Artisan .alog with an explicit source scale
+    Artisan {
+        id: u64,
+        #[arg(long,value_parser=["C","F"])]
+        unit: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// List machines and profiles observed in matching summaries
     Catalog(Filter),
     /// Report field coverage, configuration labels and exact probe matches
@@ -144,6 +153,15 @@ fn describe(row: &Roast) {
 fn seconds(ms: Option<i64>) -> String {
     ms.map_or("?".into(), |v| (v as f64 / 1000.).to_string())
 }
+async fn read_capture(cli: &Cli, api: Option<&Api>, id: u64) -> Result<Capture> {
+    if let Some(a) = api {
+        return Ok(Capture::fetch(a, id).await?);
+    }
+    if let Some(dir) = &cli.raw {
+        return Ok(Capture::replay(dir, id)?);
+    }
+    anyhow::bail!("missing capture source")
+}
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -151,6 +169,40 @@ async fn main() -> Result<()> {
     let api = api.as_ref();
     let fmt = cli.format;
     match &cli.command {
+        #[cfg(feature = "artisan")]
+        Command::Artisan { id, unit, out } => {
+            use roest_rs::artisan::Scale;
+            use std::os::unix::fs::OpenOptionsExt;
+            ensure!(!out.try_exists()?, "choose a new output path");
+            let c = read_capture(&cli, api, *id).await?;
+            let converted = c.artisan(if unit == "C" { Scale::C } else { Scale::F })?;
+            let bytes = converted.profile.to_alog()?;
+            let mut file = fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .mode(0o600)
+                .open(out)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            let n = converted.profile.timex.len();
+            output(
+                fmt,
+                vec![
+                    json!({"log":id,"samples":n,"duplicates":converted.duplicate_times,
+              "incomplete":converted.incomplete_rows,"omitted_events":converted.omitted_events}),
+                ],
+                true,
+                || {
+                    println!(
+                        "Exported {n} pairs · {} duplicates collapsed · {} incomplete rows skipped · omitted markers {:?}",
+                        converted.duplicate_times,
+                        converted.incomplete_rows,
+                        converted.omitted_events
+                    );
+                },
+            )
+        }
+
         Command::Catalog(f) => {
             let rows = select(&cli, api, f, false).await?;
             let groups = roest_rs::observations::catalog(&rows);
@@ -222,10 +274,7 @@ async fn main() -> Result<()> {
             })
         }
         Command::Inspect { id } | Command::Sensors { id } => {
-            let c = match api {
-                Some(a) => Capture::fetch(a, *id).await?,
-                None => Capture::replay(cli.raw.as_ref().unwrap(), *id)?,
-            };
+            let c = read_capture(&cli, api, *id).await?;
             if matches!(cli.command, Command::Sensors { .. }) {
                 let channels = c.sensors()?;
                 return output(

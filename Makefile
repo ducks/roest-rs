@@ -10,9 +10,9 @@ format: ## Format Rust
 >cargo fmt --all
 lint: ## Check formatting and Clippy
 >cargo fmt --all -- --check
->cargo clippy --locked --all-targets -- -D warnings
+>cargo clippy --locked --all-targets --all-features -- -D warnings
 test: ## Run offline fixtures and loopback HTTP tests
->cargo test --locked
+>cargo test --locked --all-features
 >cargo test --locked --no-default-features
 >cargo check --locked --no-default-features --features sqlite
 demo: ## Verify the synthetic offline import workflow

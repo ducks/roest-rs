@@ -32,6 +32,8 @@
 //! `sqlite` feature provides a local cache without requiring the CLI.
 pub mod adapter;
 pub mod api;
+#[cfg(feature = "artisan")]
+pub mod artisan;
 pub mod dataset;
 mod error;
 pub mod model;
