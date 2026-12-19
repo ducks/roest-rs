@@ -5,10 +5,15 @@ pub(super) enum Storage {
     File(PathBuf),
     Keyring(String),
     Environment,
+    ApiKey,
 }
 
 impl Storage {
     pub fn select(write: bool) -> Result<Self> {
+        if Api::api_key_configured() {
+            ensure!(!write, "unset API key settings before bearer login");
+            return Ok(Self::ApiKey);
+        }
         let account = env::var_os("ROEST_ACCOUNT")
             .unwrap_or_default()
             .into_string()
@@ -48,6 +53,7 @@ impl Storage {
     }
     pub fn source(&self) -> &'static str {
         match self {
+            Self::ApiKey => "API key",
             Self::File(_) => "file",
             Self::Keyring(_) => "keyring",
             Self::Environment => "ROEST_TOKEN",
@@ -55,7 +61,7 @@ impl Storage {
     }
     pub fn read(&self) -> Result<Api> {
         match self {
-            Self::Environment => Ok(Api::from_env()?),
+            Self::ApiKey | Self::Environment => Ok(Api::from_env()?),
             Self::File(path) => {
                 ensure!(
                     path.try_exists()?,
@@ -78,11 +84,13 @@ impl Storage {
                 keyring(name, "store", Some(value))?;
                 Ok(())
             }
+            Self::ApiKey => bail!("manage API keys outside the local login store"),
             Self::Environment => bail!("cannot write an environment variable"),
         }
     }
     pub fn clear(&self) -> Result<()> {
         match self {
+            Self::ApiKey => bail!("manage API keys outside the local login store"),
             Self::Environment => bail!("unset ROEST_TOKEN in your shell"),
             Self::Keyring(name) => {
                 keyring(name, "clear", None)?;
