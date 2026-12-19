@@ -1,3 +1,4 @@
+mod auth;
 use anyhow::{Context, Result, ensure};
 use chrono::NaiveDate;
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -30,6 +31,9 @@ enum Format {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Manage local ROEST Connect credentials
+    #[command(subcommand)]
+    Auth(auth::Auth),
     /// List machines and profiles observed in matching summaries
     Catalog(Filter),
     /// Report field coverage, configuration labels and exact probe matches
@@ -147,10 +151,18 @@ fn seconds(ms: Option<i64>) -> String {
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    let api = cli.raw.is_none().then(Api::from_env).transpose()?;
+    let api = if cli.raw.is_none() && !matches!(cli.command, Command::Auth(_)) {
+        Some(auth::client()?)
+    } else {
+        None
+    };
     let api = api.as_ref();
     let fmt = cli.format;
     match &cli.command {
+        Command::Auth(action) => {
+            ensure!(cli.raw.is_none(), "--raw cannot be combined with auth");
+            auth::run(action, fmt).await
+        }
         Command::Catalog(f) => {
             let rows = select(&cli, api, f, false).await?;
             let groups = roest_rs::observations::catalog(&rows);

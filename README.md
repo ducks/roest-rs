@@ -90,6 +90,57 @@ directory (default data/export). Its parent must exist. Use --out to change it.
 The default display is human-readable. --format json or csv changes stdout,
 including the import/export summary. Both file formats are always exported.
 
+### Bearer login
+
+    roest auth login --open --roast 2
+    roest auth status
+    roest auth status --roast 2
+
+Replace 2 with a log ID you can access. The optional --open flag launches
+ROEST Connect API settings with xdg-open on Linux. You sign in and create any
+key there yourself. The CLI prompts for a bearer credential with echo disabled.
+Never enter your account password at the bearer prompt. Successful verification replaces the local
+credential using a private temporary file and an atomic rename. A failed
+check leaves the previous credential intact.
+
+Login checks the selected roast with a single detail GET and no telemetry.
+Alternatively use --machine ID to check a nonempty first page of summaries.
+Without a target login uses ROEST_MACHINE or prompts for a roast ID.
+Bare auth status checks local configuration only. Supply --roast or --machine
+to test access online. These checks discard response bodies after validation.
+
+For scripts use roest auth login --stdin --roast 2 with standard input
+redirected from a private file or secret manager. Do not pass the credential
+as a command argument. --stdin refuses interactive terminals. Login never
+prints the credential. File credentials use mode 0600. Plain tokens remain supported. JSON sessions may contain access_token
+and expires_at (Unix seconds). Status reports known expiry and expired sessions
+are rejected locally. Renewal requires login until a refresh flow is verified.
+
+### Accounts and local logout
+
+Set ROEST_ACCOUNT to a short name using letters, digits, underscores and
+hyphens. The default file remains auth and named accounts use auth-NAME.
+Set ROEST_KEYRING=1 to use Linux Secret Service through secret-tool from
+libsecret instead. Keyring storage requires an unlocked session. Failure
+does not fall back to file storage. Unset ROEST_TOKEN and ROEST_TOKEN_FILE
+before selecting named accounts or keyring mode to prevent accidental mixing.
+
+    ROEST_ACCOUNT=lab roest auth login --roast 2
+    ROEST_ACCOUNT=lab roest auth status
+    ROEST_ACCOUNT=lab roest auth logout
+
+Logout clears only the selected managed credential. External environment
+variables and explicit token files remain under your control. Logout does
+not revoke a token on the server.
+
+CLI credential precedence is ROEST_TOKEN, ROEST_TOKEN_FILE, then
+$XDG_CONFIG_HOME/roest/auth (default ~/.config/roest/auth). Login writes to
+ROEST_TOKEN_FILE when set, otherwise to the default location. An existing
+ROEST_TOKEN overrides the saved credential until unset. The library's
+Api::from_env remains environment-only. Use Api::from_token_file explicitly
+to share the CLI file with a library consumer. No automatic renewal, key
+generation or revocation is implemented.
+
 ### Authentication references
 
 Artisan documents an API key workflow for importing ROEST roasts and beans.

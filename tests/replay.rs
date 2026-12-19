@@ -251,3 +251,135 @@ fn configured_labels_are_independent_of_matching_values() {
     assert!(roest_rs::SensorConfig::from_value(&Value::Null).is_none());
     assert_eq!(c.roast.sensor_config, raw["sensor_config"]);
 }
+
+#[cfg(feature = "cli")]
+#[test]
+fn cli_auth_status_and_login_errors_do_not_disclose_input() {
+    use std::{io::Write, os::unix::fs::PermissionsExt, process::Stdio};
+    let tmp = tempfile::tempdir().unwrap();
+    let cmd = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_roest"));
+        c.env_clear().env("XDG_CONFIG_HOME", tmp.path()).arg("auth");
+        c
+    };
+    let path = tmp.path().join("roest/auth");
+    assert!(!cmd().arg("status").output().unwrap().status.success());
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "mock-previous").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let out = cmd().args(["status", "--format", "json"]).output().unwrap();
+    assert!(out.status.success());
+    let status: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(status["status"], "configured, unchecked");
+    assert_eq!(status["source"], "file");
+    let input = "mock-invalid value";
+    let mut child = cmd()
+        .args(["login", "--stdin", "--roast", "2"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let failed = child.wait_with_output().unwrap();
+    assert!(!failed.status.success());
+    for o in [out, failed] {
+        for b in [o.stdout, o.stderr] {
+            assert!(!String::from_utf8_lossy(&b).contains("mock-"));
+        }
+    }
+    assert!(fs::read(&path).unwrap() == b"mock-previous");
+    let override_status = cmd()
+        .env("ROEST_TOKEN", "mock-override")
+        .args(["status", "--format", "json"])
+        .output()
+        .unwrap();
+    assert!(override_status.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&override_status.stdout).unwrap()["source"],
+        "ROEST_TOKEN"
+    );
+    assert!(
+        !cmd()
+            .args(["status", "--raw", "."])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn session_expiry_is_checked_before_requests() {
+    use roest_rs::{Api, Error};
+    assert!(matches!(
+        Api::from_session(r#"{"access_token":"synthetic","expires_at":1}"#),
+        Err(Error::Expired)
+    ));
+    assert_eq!(Api::from_session("synthetic").unwrap().expires_at(), None);
+}
+
+#[cfg(feature = "cli")]
+#[test]
+fn account_logout_is_scoped() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("roest");
+    fs::create_dir(&dir).unwrap();
+    for n in ["auth", "auth-a", "auth-b"] {
+        let p = dir.join(n);
+        fs::write(&p, "mock").unwrap();
+        fs::set_permissions(p, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let run = |account: &str| {
+        Command::new(env!("CARGO_BIN_EXE_roest"))
+            .env_clear()
+            .env("XDG_CONFIG_HOME", tmp.path())
+            .env("ROEST_ACCOUNT", account)
+            .args(["auth", "logout"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(!run("../auth"));
+    assert!(run("a"));
+    assert!(!dir.join("auth-a").exists());
+    assert!(dir.join("auth-b").exists() && dir.join("auth").exists());
+}
+
+#[cfg(feature = "cli")]
+#[test]
+fn keyring_lookup_is_isolated_and_fails_closed() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let tool = tmp.path().join("secret-tool");
+    fs::write(
+        &tool,
+        r#"#!/bin/sh
+test "$*" = "lookup application roest-rs account named-lab" || exit 1
+echo mock-lookup
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+    let run = |a: &str| {
+        Command::new(env!("CARGO_BIN_EXE_roest"))
+            .env_clear()
+            .env("PATH", tmp.path())
+            .env("ROEST_ACCOUNT", a)
+            .env("ROEST_KEYRING", "1")
+            .args(["auth", "status"])
+            .output()
+            .unwrap()
+    };
+    let out = run("lab");
+    assert!(out.status.success());
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("mock-lookup"));
+    assert!(!run("other").status.success());
+}
