@@ -15,6 +15,7 @@ src/auth/connect.rs
 src/auth/storage.rs
 src/dataset.rs
 src/error.rs
+src/formats.rs
 src/lib.rs
 src/main.rs
 src/model.rs
