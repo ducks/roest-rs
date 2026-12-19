@@ -223,6 +223,37 @@ after model changes. A failed run can leave earlier records imported. Rerun
 the same scope to resume. Export reads live or replay data independently.
 Keep ranges small because exports assemble the selected data in memory.
 
+## Profile snapshots and linked details
+
+Use log.profile_snapshot() or roast.profile_snapshot() to read the ID, name,
+opaque profile type, batch weight and drum direction from profile_data without
+another request. The raw object retains unfamiliar fields. A missing boolean
+stays unknown, and batch weight is separate from the measured roast weights.
+
+The optional API methods below follow links already present on an individual
+log. They are experimental. The response contract has been tested against
+mock HTTP servers only. A live request returned 401 on the known log as well
+as the linked resources.
+
+```rust
+use roest_rs::{Api, Error};
+
+async fn related(api: &Api, id: u64) -> Result<(), Error> {
+    let log = api.roast(id).await?.value;
+    let machine = api.machine_for(&log).await?;
+    let profile = api.profile_for(&log).await?;
+    // Each response retains the raw bytes and the complete JSON value.
+    Ok(())
+}
+```
+
+A missing profile link yields Ok(None). The client verifies the exact API
+origin, resource path, numeric ID and trailing slash. It rejects redirects,
+query strings, fragments, conflicting snapshot IDs and responses without a
+matching numeric id. No discovery, sync or export command follows links
+automatically. Keep linked responses private. Live profile settings may have
+changed since the roast.
+
 ## Sensor configuration from a log
 
 Both listing entries and individual log responses expose sensor_config().
@@ -367,3 +398,12 @@ toolchains is unverified.
 
 Choose either the MIT license (LICENSE-MIT) or the Apache License, Version 2.0
 (LICENSE-APACHE). The package uses the SPDX expression MIT OR Apache-2.0.
+
+## Live resource commands
+
+    roest machine --log 2
+    roest profile --log 2
+
+The two singular commands fetch one log then follow its validated link only.
+These live detail reads are provisional. Human output omits sensitive fields,
+while JSON and CSV expose private detail. No additional routes are assumed.

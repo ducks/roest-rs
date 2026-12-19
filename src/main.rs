@@ -36,6 +36,16 @@ enum Command {
     Auth(auth::Auth),
     /// List machines and profiles observed in matching summaries
     Catalog(Filter),
+    /// Follow a selected log's machine link, returning live settings
+    Machine {
+        #[arg(long)]
+        log: u64,
+    },
+    /// Follow a selected log's profile link, returning live settings
+    Profile {
+        #[arg(long)]
+        log: u64,
+    },
     /// Report field coverage, configuration labels and exact probe matches
     Sensors {
         id: u64,
@@ -162,6 +172,24 @@ async fn main() -> Result<()> {
         Command::Auth(action) => {
             ensure!(cli.raw.is_none(), "--raw cannot be combined with auth");
             auth::run(action, fmt).await
+        }
+        Command::Machine { log } | Command::Profile { log } => {
+            let client = api.context("linked details need live access, use catalog for replay")?;
+            let record = client.roast(*log).await?.value;
+            let detail = match cli.command {
+                Command::Machine { .. } => client.machine_for(&record).await?,
+                _ => client
+                    .profile_for(&record)
+                    .await?
+                    .context("no profile link on this log")?,
+            };
+            let id = detail.value["id"].as_u64().context("missing ID")?;
+            let fields = detail.value.as_object().context("missing fields")?.len();
+            output(fmt, vec![detail.value], true, || {
+                println!(
+                    "Linked resource {id} · {fields} fields · use --format json for private details"
+                )
+            })
         }
         Command::Catalog(f) => {
             let rows = select(&cli, api, f, false).await?;

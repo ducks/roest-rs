@@ -17,6 +17,7 @@ src/lib.rs
 src/main.rs
 src/model.rs
 src/observations.rs
+src/profile.rs
 src/query.rs
 src/sensors.rs
 tests/fixtures/log.json

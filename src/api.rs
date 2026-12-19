@@ -6,6 +6,7 @@ use reqwest::{
     header::{ACCEPT, AUTHORIZATION, HeaderValue},
 };
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use std::{env, fs, os::unix::fs::PermissionsExt, path::Path, time::Duration};
 
 pub struct Response<T> {
@@ -163,6 +164,68 @@ impl Api {
     fn endpoint(&self, path: &str) -> Result<Url> {
         self.base.join(path).map_err(|_| Error::Initialization)
     }
+    // Only follow exact canonical links observed in ROEST logs. Comparing the
+    // original string also rejects path normalization, queries and userinfo.
+    async fn linked_object(
+        &self,
+        link: &str,
+        collection: &str,
+        expected: Option<u64>,
+    ) -> Result<Response<Value>> {
+        let id = link
+            .strip_suffix('/')
+            .and_then(|p| p.rsplit('/').next())
+            .and_then(|s| s.parse::<u64>().ok())
+            .ok_or(Error::InvalidLink)?;
+        let url = self.endpoint(&format!("{collection}/{id}/"))?;
+        if link != url.as_str() {
+            return Err(Error::InvalidLink);
+        }
+        if expected.is_some_and(|expected| expected != id) {
+            return Err(Error::Mismatch);
+        }
+        let response: Response<Value> = self.get(url).await?;
+        if response.value["id"].as_u64() != Some(id) {
+            return Err(Error::Mismatch);
+        }
+        Ok(response)
+    }
+
+    /// Explicitly request the machine linked by this log. No enumeration.
+    ///
+    /// The link is observed in real logs. The response shape is provisional:
+    /// only an object with a matching numeric ID is accepted. Retain the raw
+    /// body privately, since machine settings can contain sensitive metadata.
+    pub async fn machine_for(&self, log: &Log) -> Result<Response<Value>> {
+        self.linked_object(&log.machine, "machines", None).await
+    }
+
+    /// Request the linked profile only if a link exists. For the profile
+    /// recorded at roast time use [Log::profile_snapshot] instead.
+    ///
+    /// Uses the same provisional response checks as [Api::machine_for].
+    /// No link means no request, even if the snapshot has an ID.
+    ///
+    /// ```no_run
+    /// use roest_rs::{Api, Error};
+    /// async fn profile(api:&Api, id:u64) -> Result<(), Error> {
+    ///     let log=api.roast(id).await?.value;
+    ///     if let Some(profile)=api.profile_for(&log).await? {
+    ///         let _original_bytes=profile.raw;
+    ///     }
+    ///     Ok(())
+    /// }
+    /// ```
+    pub async fn profile_for(&self, log: &Log) -> Result<Option<Response<Value>>> {
+        let Some(link) = log.meta.profile.as_deref() else {
+            return Ok(None);
+        };
+        let expected = log.profile_snapshot().and_then(|s| s.id);
+        self.linked_object(link, "profiles", expected)
+            .await
+            .map(Some)
+    }
+
     /// Read one page. Pass None initially, then the preceding page’s next link.
     pub async fn logs(&self, machine: u64, next: Option<&str>) -> Result<Response<Page>> {
         let url = if let Some(next) = next {

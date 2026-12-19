@@ -252,6 +252,33 @@ fn configured_labels_are_independent_of_matching_values() {
     assert_eq!(c.roast.sensor_config, raw["sensor_config"]);
 }
 
+#[test]
+fn profile_snapshot_survives_normalization() {
+    let mut log: Log = serde_json::from_slice(include_bytes!("fixtures/log.json")).unwrap();
+    assert!(log.profile_snapshot().is_none());
+    log.meta.profile_data = serde_json::json!({
+        "id":9,"name":"Test","profile_type":781,"batch_weight":50.5,
+        "reversed_drum_direction":false,"new_field":"preserved"
+    });
+    let snapshot = log.profile_snapshot().unwrap();
+    assert_eq!(snapshot.name, Some("Test"));
+    assert_eq!(snapshot.id, Some(9));
+    assert_eq!(snapshot.batch_weight, Some(50.5));
+    assert_eq!(snapshot.reversed_drum_direction, Some(false));
+    assert_eq!(snapshot.profile_type.and_then(Value::as_u64), Some(781));
+    let roast = log.normalize();
+    assert_eq!(
+        roast.profile_snapshot().unwrap().raw["new_field"],
+        "preserved"
+    );
+    assert_eq!(
+        roest_rs::ProfileSnapshot::from_value(&serde_json::json!({"batch_weight":null}))
+            .unwrap()
+            .batch_weight,
+        None
+    );
+}
+
 #[cfg(feature = "cli")]
 #[test]
 fn cli_auth_status_and_login_errors_do_not_disclose_input() {

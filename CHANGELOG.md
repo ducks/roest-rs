@@ -6,6 +6,8 @@ Added experimental interactive Connect login with an optional one-time code and 
 
 Added CLI bearer login, private credential storage, optional browser handoff and local or remote authentication status checks.
 
+Added offline profile snapshots and opt-in reads of machine and profile links. Live detail schemas remain unverified.
+
 Added typed sensor configuration and label lookup on log summaries and normalized roasts. Added per-roast channel inspection, event timing correlations and machine/profile discovery from selected logs.
 
 ## 20261218.0.0

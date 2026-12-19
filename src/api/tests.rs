@@ -86,3 +86,66 @@ async fn selection_preserves_pages_and_reports_limits() {
     assert_eq!(both.raw_pages.len(), 2);
     assert!(!both.truncated);
 }
+
+#[tokio::test]
+async fn linked_resources_are_opt_in_and_preserve_bodies() {
+    let server = MockServer::start().await;
+    let api = Api::new(&server.uri(), "mock-only").unwrap();
+    let mut log: Log = serde_json::from_str(include_str!("../../tests/fixtures/log.json")).unwrap();
+    log.machine = format!("{}/machines/1/", server.uri());
+    log.meta.profile_data = serde_json::json!({"id":3,"name":"Original"});
+    assert!(api.profile_for(&log).await.unwrap().is_none());
+    assert!(server.received_requests().await.unwrap().is_empty());
+    log.meta.profile = Some(format!("{}/profiles/3/", server.uri()));
+    let machine = r#"{ "id": 1, "unknown": [false, null] }"#;
+    let profile = r#"{ "id": 3, "name": "Revised" }"#;
+    for (route, body) in [("/machines/1/", machine), ("/profiles/3/", profile)] {
+        Mock::given(method("GET"))
+            .and(path(route))
+            .and(header_exists("Authorization"))
+            .and(header("Accept", "application/json; version=1.0"))
+            .respond_with(Reply::new(200).set_body_string(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    assert_eq!(api.machine_for(&log).await.unwrap().raw, machine.as_bytes());
+    let live = api.profile_for(&log).await.unwrap().unwrap();
+    assert_eq!(live.raw, profile.as_bytes());
+    assert_eq!(live.value["name"], "Revised");
+    assert_eq!(log.profile_snapshot().unwrap().name, Some("Original"));
+}
+
+#[tokio::test]
+async fn linked_resource_boundaries() {
+    let server = MockServer::start().await;
+    let api = Api::new(&server.uri(), "mock-only").unwrap();
+    let mut log: Log = serde_json::from_str(include_str!("../../tests/fixtures/log.json")).unwrap();
+    for link in [
+        "https://example.org/machines/1/".to_owned(),
+        server.uri().replace("://", "://user@") + "/machines/1/",
+        format!("{}/profiles/1/", server.uri()),
+        format!("{}/../machines/1/", server.uri()),
+        format!("{}/machines/1/?q=/1/", server.uri()),
+        format!("{}/machines/1/#/1/", server.uri()),
+        format!("{}/machines/1/2/", server.uri()),
+    ] {
+        log.machine = link;
+        assert!(matches!(
+            api.machine_for(&log).await,
+            Err(Error::InvalidLink)
+        ));
+    }
+    log.meta.profile = Some(format!("{}/profiles/7/", server.uri()));
+    log.meta.profile_data = serde_json::json!({"id":8});
+    assert!(matches!(api.profile_for(&log).await, Err(Error::Mismatch)));
+    assert!(server.received_requests().await.unwrap().is_empty());
+    log.meta.profile_data = serde_json::Value::Null;
+    Mock::given(method("GET"))
+        .and(path("/profiles/7/"))
+        .respond_with(Reply::new(200).set_body_json(serde_json::json!({"id":8})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(matches!(api.profile_for(&log).await, Err(Error::Mismatch)));
+}
