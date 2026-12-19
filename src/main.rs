@@ -35,6 +35,13 @@ enum Format {
 #[derive(Subcommand)]
 enum Command {
     #[cfg(feature = "artisan")]
+    /// Import an Artisan profile locally into a new directory
+    ArtisanImport {
+        file: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    #[cfg(feature = "artisan")]
     /// Export one unsigned Artisan .alog with an explicit source scale
     Artisan {
         id: u64,
@@ -258,6 +265,30 @@ async fn read_capture(cli: &Cli, api: Option<&Api>, id: u64) -> Result<Capture> 
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+    #[cfg(feature = "artisan")]
+    if let Command::ArtisanImport { file, out } = &cli.command {
+        ensure!(
+            cli.offline_db.is_none() && cli.raw.is_none(),
+            "pass an Artisan file directly"
+        );
+        let imported = roest_rs::artisan::Imported::from_alog(fs::read(file)?)?;
+        imported.write(out)?;
+        return output(
+            cli.format,
+            vec![
+                json!({"id":imported.roast.id,"samples":imported.samples.len(),"scale":imported.scale}),
+            ],
+            true,
+            || {
+                println!(
+                    "Imported {} samples ({:?}) into {}",
+                    imported.samples.len(),
+                    imported.scale,
+                    out.display()
+                )
+            },
+        );
+    }
     if cli.offline_db.is_some() {
         ensure!(
             !matches!(cli.command, Command::Auth(_) | Command::Sync { .. }),
@@ -281,6 +312,8 @@ async fn main() -> Result<()> {
     let api = api.as_ref();
     let fmt = cli.format;
     match &cli.command {
+        #[cfg(feature = "artisan")]
+        Command::ArtisanImport { .. } => unreachable!("handled before authentication"),
         #[cfg(feature = "artisan")]
         Command::Artisan { id, unit, out } => {
             use roest_rs::artisan::Scale;

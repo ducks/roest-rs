@@ -595,3 +595,23 @@ unsigned file. Field definitions and loader reference follow.
 
 https://github.com/artisan-roaster-scope/artisan/blob/47c7b78e6abea1ac87bd044c23da5b3de4b50641/src/artisanlib/atypes.py#L139
 https://github.com/artisan-roaster-scope/artisan/blob/47c7b78e6abea1ac87bd044c23da5b3de4b50641/src/artisanlib/main.py#L15611
+
+## Local Artisan import
+
+    cargo build --locked --features artisan
+    target/debug/roest artisan-import roast.alog --out data/imported
+
+artisan::Imported::from_alog accepts JSON profiles and the common Python
+literal subset with quoted keys, lists, numbers, booleans and None. No code
+is executed. Unsupported structures fail. Keep the original for all fields
+outside the ET/BT subset. The output includes original.alog, roast.json,
+samples.json and manifest.json. IDs use the original SHA-256. The directory
+must be new. This importer never contacts ROEST or writes its SQLite cache.
+
+Times are rounded to milliseconds relative to charge or, if absent, recording
+zero. The recording epoch supplies absolute times when available. No epoch
+means absolute timestamps stay null. Missing machine ID uses an empty string.
+Temperature mode stays explicit. A -1 reading is treated as missing, following
+the Artisan reader and statistics conventions in the upstream source.
+
+https://github.com/artisan-roaster-scope/artisan/blob/47c7b78e6abea1ac87bd044c23da5b3de4b50641/src/artisanlib/canvas.py#L2681
