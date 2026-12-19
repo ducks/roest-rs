@@ -3,7 +3,7 @@ use crate::adapter::{Log, Page, Point};
 type Result<T> = std::result::Result<T, Error>;
 use reqwest::{
     Client, Url,
-    header::{ACCEPT, AUTHORIZATION, HeaderValue},
+    header::{ACCEPT, AUTHORIZATION, HeaderName, HeaderValue},
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -28,11 +28,40 @@ pub struct Api {
     client: Client,
     base: Url,
     auth: HeaderValue,
+    auth_header: HeaderName,
+    secret_offset: usize,
     expires_at: Option<i64>,
 }
 impl Api {
-    /// Read ROEST_TOKEN first, then ROEST_TOKEN_FILE if unset.
+    /// Select either an explicitly configured integration key or bearer credentials.
     pub fn from_env() -> Result<Self> {
+        if Self::api_key_configured() {
+            let bad = || Error::KeyConfiguration;
+            if [
+                "ROEST_TOKEN",
+                "ROEST_TOKEN_FILE",
+                "ROEST_ACCOUNT",
+                "ROEST_KEYRING",
+            ]
+            .iter()
+            .any(|k| env::var_os(k).is_some())
+            {
+                return Err(bad());
+            }
+            let key = match (
+                env::var_os("ROEST_API_KEY"),
+                env::var_os("ROEST_API_KEY_FILE"),
+            ) {
+                (Some(k), None) => k.into_string().map_err(|_| bad())?,
+                (None, Some(path)) => Self::read_private(Path::new(&path))?,
+                _ => return Err(bad()),
+            };
+            let header = env::var("ROEST_API_KEY_HEADER").map_err(|_| bad())?;
+            let scheme = env::var_os("ROEST_API_KEY_SCHEME")
+                .map(|v| v.into_string().map_err(|_| bad()))
+                .transpose()?;
+            return Self::from_api_key(&key, &header, scheme.as_deref());
+        }
         match env::var("ROEST_TOKEN") {
             Ok(s) => Self::from_token(&s),
             Err(env::VarError::NotUnicode(_)) => Err(Error::InvalidToken),
@@ -43,12 +72,15 @@ impl Api {
     }
     /// Use a private regular file containing a single token.
     pub fn from_token_file(path: impl AsRef<Path>) -> Result<Self> {
+        Self::from_session(&Self::read_private(path.as_ref())?)
+    }
+    fn read_private(path: &Path) -> Result<String> {
         let file = fs::File::open(path)?;
         let meta = file.metadata()?;
         if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
             return Err(Error::TokenPermissions);
         }
-        Self::from_session(&std::io::read_to_string(file)?)
+        Ok(std::io::read_to_string(file)?)
     }
     /// Accept a plain token or a CLI session containing an absolute Unix expiry.
     pub fn from_session(value: &str) -> Result<Self> {
@@ -83,13 +115,50 @@ impl Api {
     pub fn from_token(token: &str) -> Result<Self> {
         Self::new("https://api.roestcoffee.com/", token)
     }
+    /// Check whether key mode was requested, including incomplete configurations.
+    pub fn api_key_configured() -> bool {
+        [
+            "ROEST_API_KEY",
+            "ROEST_API_KEY_FILE",
+            "ROEST_API_KEY_HEADER",
+            "ROEST_API_KEY_SCHEME",
+        ]
+        .iter()
+        .any(|k| env::var_os(k).is_some())
+    }
+    /// Explicit integration contract. Only use a header and scheme confirmed by the provider.
+    pub fn from_api_key(key: &str, header: &str, scheme: Option<&str>) -> Result<Self> {
+        let name = match header.to_ascii_lowercase().as_str() {
+            "authorization" if scheme.is_some() => AUTHORIZATION,
+            "x-api-key" if scheme.is_none() => HeaderName::from_static("x-api-key"),
+            _ => return Err(Error::KeyConfiguration),
+        };
+        Self::with_header("https://api.roestcoffee.com/", key, name, scheme)
+    }
     fn new(origin: &str, token: &str) -> Result<Self> {
+        Self::with_header(origin, token, AUTHORIZATION, Some("Bearer"))
+    }
+    fn with_header(
+        origin: &str,
+        token: &str,
+        auth_header: HeaderName,
+        scheme: Option<&str>,
+    ) -> Result<Self> {
+        let prefix = match scheme {
+            None => String::new(),
+            Some(s)
+                if !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') =>
+            {
+                format!("{s} ")
+            }
+            _ => return Err(Error::KeyConfiguration),
+        };
         let token = token.trim();
         if token.is_empty() || token.contains(char::is_whitespace) {
             return Err(Error::InvalidToken);
         }
         let mut auth =
-            HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| Error::InvalidToken)?;
+            HeaderValue::from_str(&format!("{prefix}{token}")).map_err(|_| Error::InvalidToken)?;
         auth.set_sensitive(true);
         let client = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
@@ -101,6 +170,8 @@ impl Api {
             client,
             base: Url::parse(origin).map_err(|_| Error::Initialization)?,
             auth,
+            auth_header,
+            secret_offset: prefix.len(),
             expires_at: None,
         })
     }
@@ -111,7 +182,7 @@ impl Api {
             let response = self
                 .client
                 .get(url.clone())
-                .header(AUTHORIZATION, self.auth.clone())
+                .header(self.auth_header.clone(), self.auth.clone())
                 .header(ACCEPT, "application/json; version=1.0")
                 .send()
                 .await;
@@ -119,7 +190,7 @@ impl Api {
                 let status = r.status();
                 if status.is_success() {
                     if let Ok(b) = r.bytes().await {
-                        let secret = &self.auth.as_bytes()[7..];
+                        let secret = &self.auth.as_bytes()[self.secret_offset..];
                         if b.windows(secret.len()).any(|w| w == secret) {
                             return Err(Error::CredentialReflection);
                         }

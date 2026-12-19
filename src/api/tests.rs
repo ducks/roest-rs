@@ -149,3 +149,43 @@ async fn linked_resource_boundaries() {
         .await;
     assert!(matches!(api.profile_for(&log).await, Err(Error::Mismatch)));
 }
+
+#[tokio::test]
+async fn explicit_key_transport_is_exclusive_and_checks_reflection() {
+    for (name, scheme, expected) in [
+        ("X-API-Key", None, "synthetic-key"),
+        ("Authorization", Some("Test"), "Test synthetic-key"),
+    ] {
+        let server = MockServer::start().await;
+        let mut api = Api::from_api_key("synthetic-key", name, scheme).unwrap();
+        assert!(api.auth.is_sensitive());
+        api.base = Url::parse(&server.uri()).unwrap();
+        Mock::given(method("GET"))
+            .and(header(name, expected))
+            .respond_with(Reply::new(200).set_body_string("synthetic-key"))
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert!(matches!(
+            api.roast(2).await,
+            Err(Error::CredentialReflection)
+        ));
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(
+            requests[0].headers.contains_key("authorization"),
+            scheme.is_some()
+        );
+        assert_eq!(
+            requests[0].headers.contains_key("x-api-key"),
+            scheme.is_none()
+        );
+    }
+    for (name, scheme) in [
+        ("Host", None),
+        ("Authorization", None),
+        ("Authorization", Some("bad\nvalue")),
+        ("X-Api-Key", Some("Test")),
+    ] {
+        assert!(Api::from_api_key("synthetic-key", name, scheme).is_err());
+    }
+}

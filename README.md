@@ -180,9 +180,21 @@ Its instructions point to https://connect.roestcoffee.com/settings/api.
 See https://docs.artisan.tools/web-platform/roasting/roasts/#roest-import and
 https://docs.artisan.tools/web-platform/inventory/beans/ for the import workflows.
 These describe the Artisan integration. They do not establish a header scheme,
-key lifetime, scope or refresh protocol for the endpoints used here. This client
-continues to use the verified bearer scheme. Do not assume an integration key
-can be substituted for a bearer token.
+key lifetime, scope or refresh protocol for the endpoints used here. The integration contract for these endpoints remains unverified.
+
+### Explicit API key mode
+
+Use only with provider-confirmed settings. Set exactly one of ROEST_API_KEY_FILE
+(private regular file) or ROEST_API_KEY. Explicitly set ROEST_API_KEY_HEADER
+to the confirmed header. Supported transports are X-API-Key without a scheme,
+or Authorization with ROEST_API_KEY_SCHEME set to the confirmed scheme name.
+These are configurable HTTP transports tested with mocks. Neither is a claim
+about what ROEST accepts. There is no automatic probing or bearer fallback.
+
+Unset bearer, account and keyring settings first. Check configuration with
+roest auth status. Add --roast ID for a read-only check. Keys are managed
+externally and cannot be overwritten or removed by login or logout.
+Library callers can use Api::from_api_key or Api::from_env.
 
 For a 401 or 403 check account access and replace the token manually. Use chmod
 600 on the file. If network requests keep failing, check DNS and connectivity.

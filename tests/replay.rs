@@ -572,3 +572,30 @@ fn artisan_keeps_complete_pairs_and_exact_markers() {
     shifted.samples.last_mut().unwrap().elapsed_ms = Some(326001);
     assert_eq!(shifted.artisan(Scale::F).unwrap().omitted_events, ["drop"]);
 }
+
+#[cfg(feature = "cli")]
+#[test]
+fn explicit_key_config_isolated() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("key");
+    fs::write(&file, "synthetic-key").unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_roest"));
+    cmd.env_clear()
+        .args(["auth", "status"])
+        .env("ROEST_API_KEY_FILE", &file)
+        .env("ROEST_API_KEY_HEADER", "X-API-Key");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(!cmd.output().unwrap().status.success());
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    let out = cmd.output().unwrap();
+    assert!(out.status.success());
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("synthetic-key"));
+    assert!(
+        !cmd.env("ROEST_TOKEN", "unrelated")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}

@@ -6,7 +6,11 @@ pub enum Error {
     MissingToken,
     #[error("session expired, run roest auth login again")]
     Expired,
-    #[error("expected a single bearer token")]
+    #[error(
+        "invalid or conflicting API key configuration, check credential sources and header settings"
+    )]
+    KeyConfiguration,
+    #[error("expected a single credential without whitespace")]
     InvalidToken,
     #[error("use a private regular token file (chmod 600)")]
     TokenPermissions,
