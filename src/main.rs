@@ -32,6 +32,12 @@ enum Format {
 enum Command {
     /// List machines and profiles observed in matching summaries
     Catalog(Filter),
+    /// Show machines observed in selected logs
+    Machines(Filter),
+    /// Show historical profile snapshots for each selected roast
+    Profiles(Filter),
+    /// List available coffee and inventory references from logs
+    Inventory(Filter),
     /// Report field coverage, configuration labels and exact probe matches
     Sensors {
         id: u64,
@@ -151,6 +157,41 @@ async fn main() -> Result<()> {
     let api = api.as_ref();
     let fmt = cli.format;
     match &cli.command {
+        Command::Machines(f) | Command::Profiles(f) | Command::Inventory(f) => {
+            use roest_rs::resources;
+            let rows = select(&cli, api, f, false).await?;
+            if matches!(cli.command, Command::Machines(_)) {
+                let list = resources::machines(&rows);
+                return output(fmt, list.iter().map(|v| json!(v)).collect(), false, || {
+                    for m in list {
+                        println!(
+                            "{}  {}  {} logs",
+                            m.id,
+                            m.name.unwrap_or("?"),
+                            m.log_ids.len()
+                        );
+                    }
+                });
+            }
+            let list = if matches!(cli.command, Command::Profiles(_)) {
+                resources::profiles(&rows)
+            } else {
+                resources::inventory(&rows)
+            };
+            output(fmt, list.iter().map(|v| json!(v)).collect(), false, || {
+                if list.is_empty() {
+                    println!("No references in selected logs");
+                }
+                for r in list {
+                    println!(
+                        "Log {}  {}  {}",
+                        r.log_id,
+                        r.profile_id.unwrap_or(""),
+                        r.name.unwrap_or("unlabeled")
+                    )
+                }
+            })
+        }
         Command::Catalog(f) => {
             let rows = select(&cli, api, f, false).await?;
             let groups = roest_rs::observations::catalog(&rows);

@@ -251,3 +251,20 @@ fn configured_labels_are_independent_of_matching_values() {
     assert!(roest_rs::SensorConfig::from_value(&Value::Null).is_none());
     assert_eq!(c.roast.sensor_config, raw["sensor_config"]);
 }
+
+#[test]
+fn resource_index_only_exposes_observed_records() {
+    use roest_rs::resources::*;
+    let a = serde_json::from_str::<Log>(include_str!("fixtures/log.json"))
+        .unwrap()
+        .normalize();
+    assert!(inventory(std::slice::from_ref(&a)).is_empty());
+    let mut b = a.clone();
+    b.id = "4".into();
+    b.coffee_name = Some("Test bean".into());
+    b.profile_id = Some("42".into());
+    let rows = [a, b];
+    assert_eq!(machines(&rows)[0].log_ids, ["2", "4"]);
+    assert_eq!(profiles(&rows)[1].profile_id, Some("42"));
+    assert_eq!(inventory(&rows)[0].log_id, "4");
+}

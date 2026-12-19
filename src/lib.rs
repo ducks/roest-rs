@@ -37,6 +37,7 @@ mod error;
 pub mod model;
 pub mod observations;
 mod query;
+pub mod resources;
 pub use api::{Api, Response};
 pub use dataset::Capture;
 pub use error::Error;
