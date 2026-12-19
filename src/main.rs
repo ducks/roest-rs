@@ -105,6 +105,12 @@ enum Command {
         #[arg(long)]
         log: u64,
     },
+    /// Inspect raw JSON shape or compare it to a saved response
+    Schema {
+        file: PathBuf,
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+    },
     /// Report field coverage, configuration labels and exact probe matches
     Sensors {
         id: u64,
@@ -249,7 +255,7 @@ async fn main() -> Result<()> {
     }
     let api = if cli.offline_db.is_none()
         && cli.raw.is_none()
-        && !matches!(cli.command, Command::Auth(_))
+        && !matches!(cli.command, Command::Auth(_) | Command::Schema { .. })
     {
         Some(auth::client()?)
     } else {
@@ -635,6 +641,34 @@ async fn main() -> Result<()> {
                     s.iter().filter(|x| x.bean_temperature.is_some()).count()
                 )
             })
+        }
+        Command::Schema { file, baseline } => {
+            use roest_rs::schema::Shape;
+            let shape = Shape::parse(&fs::read(file)?)?;
+            if let Some(path) = baseline {
+                let changes = Shape::parse(&fs::read(path)?)?.changes(&shape);
+                output(
+                    fmt,
+                    changes.iter().map(|c| json!(c)).collect(),
+                    false,
+                    || {
+                        println!("{} observed changes", changes.len());
+                        for c in changes {
+                            println!(
+                                "{:?}  {}  {:?} -> {:?}",
+                                c.change,
+                                c.path,
+                                c.before.map(|f| f.types),
+                                c.after.map(|f| f.types)
+                            );
+                        }
+                    },
+                )
+            } else {
+                output(fmt,shape.0.iter().map(|(p,f)|json!({"path":p,"types":f.types,"present":f.present,"parents":f.parents})).collect(),false,||{
+                    for (path,f) in shape.0{println!("{}/{}  {:?}  {path}",f.present,f.parents,f.types);}
+                })
+            }
         }
         Command::Inspect { id } | Command::Sensors { id } => {
             let c = read_capture(&cli, api, *id).await?;

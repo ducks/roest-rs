@@ -295,6 +295,19 @@ matching numeric id. No discovery, sync or export command follows links
 automatically. Keep linked responses private. Live profile settings may have
 changed since the roast.
 
+## Inspect raw API shapes
+
+    roest schema tests/fixtures/points.json
+    roest schema current.json --baseline previous.json --format json
+
+schema::Shape::parse examines a raw page, log or telemetry array locally,
+even when model deserialization fails. Shape::changes reports observed fields
+added or missing, type changes (including nulls) and changes in optionality.
+Array items share /*. Field names escape ~, / and * as ~0, ~1 and ~2.
+An empty array provides no evidence about its children. Compare like responses
+from similar machines. Optional sensors and integer versus decimal encodings
+can change the observed shape. Reports include field names, never scalar values.
+
 ## Sensor configuration from a log
 
 Both listing entries and individual log responses expose sensor_config().
