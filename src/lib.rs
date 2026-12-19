@@ -36,6 +36,8 @@ pub mod dataset;
 mod error;
 pub mod model;
 pub mod observations;
+pub mod profile;
+pub use profile::ProfileSnapshot;
 mod query;
 pub use api::{Api, Response};
 pub use dataset::Capture;

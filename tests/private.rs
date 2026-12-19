@@ -24,6 +24,13 @@ fn private_capture() {
             assert_eq!(sample.elapsed_ms, raw["msec"].as_i64());
             assert_eq!(sample.bean_temperature, raw["bt"].as_f64());
         }
+        let log: roest_rs::adapter::Log = serde_json::from_slice(&capture.log).unwrap();
+        if let Some(profile) = log.profile_snapshot() {
+            assert_eq!(profile.raw, capture.roast.profile_snapshot().unwrap().raw);
+            if let (Some(id), Some(link)) = (profile.id, &log.meta.profile) {
+                assert!(link.ends_with(&format!("/profiles/{id}/")));
+            }
+        }
         for field in capture.sensors().unwrap() {
             assert_eq!(
                 field.present + field.missing + field.nulls,

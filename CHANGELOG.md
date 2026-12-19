@@ -2,6 +2,8 @@
 
 ## 20261218.0.1
 
+Added offline profile snapshots and opt-in reads of machine and profile links. Live detail schemas remain unverified.
+
 Added typed sensor configuration and label lookup on log summaries and normalized roasts. Added per-roast channel inspection, event timing correlations and machine/profile discovery from selected logs.
 
 ## 20261218.0.0

@@ -22,6 +22,8 @@ pub enum Error {
     Decode { line: usize, column: usize },
     #[error("credential reflected in response")]
     CredentialReflection,
+    #[error("invalid ROEST resource link")]
+    InvalidLink,
     #[error("unsafe or inconsistent pagination")]
     Pagination,
     #[error("response does not match the requested record or machine")]
