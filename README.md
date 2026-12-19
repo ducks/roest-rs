@@ -456,3 +456,23 @@ first crack, drop or end of available samples). It can be absent or sensitive
 to noise. Statistics report population standard deviation and the available
 count per metric. JSON uses milliseconds and ratios. Human output uses seconds
 and percentages. Temperatures retain the original scale.
+
+## Artisan export
+
+    cargo build --locked --features artisan
+    target/debug/roest --raw data/export/raw artisan 2 --unit C --out roast.alog
+
+Specify the recorded scale (C or F). No temperatures are converted. The
+unsigned profile contains seconds, ET, BT and exact charge, dry end, first
+crack and drop indices where available. The export requires two distinct
+times with complete pairs and keeps the last complete pair at each time.
+It reports skipped rows, duplicates and markers without usable indices.
+Keep the raw capture for all other channels. Existing files are never overwritten.
+
+Capture::artisan returns the profile and conversion report. Profile::from_json
+reads this JSON subset, including files written by Profile::to_alog. It does
+not parse arbitrary Python literals. Artisan may ask you to confirm an
+unsigned file. Field definitions and loader reference follow.
+
+https://github.com/artisan-roaster-scope/artisan/blob/47c7b78e6abea1ac87bd044c23da5b3de4b50641/src/artisanlib/atypes.py#L139
+https://github.com/artisan-roaster-scope/artisan/blob/47c7b78e6abea1ac87bd044c23da5b3de4b50641/src/artisanlib/main.py#L15611

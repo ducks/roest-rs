@@ -545,3 +545,30 @@ fn analysis_windows_and_anomalies() {
     assert_eq!(s.duration_ms.population_sd, Some(0.));
     assert_eq!(statistics(&[]).duration_ms.mean, None);
 }
+
+#[cfg(feature = "artisan")]
+#[test]
+fn artisan_keeps_complete_pairs_and_exact_markers() {
+    use roest_rs::artisan::{Profile, Scale};
+    let c = roest_rs::Capture::from_raw(
+        2,
+        include_bytes!("fixtures/log.json").to_vec(),
+        br#"[{"msec":0,"bt":10,"et":12},{"msec":0,"bt":11,"et":13},
+        {"msec":0,"bt":12},{"msec":151000,"bt":20,"et":23},
+        {"msec":286000,"bt":30,"et":33},{"msec":326000,"bt":40,"et":43}]"#
+            .to_vec(),
+    )
+    .unwrap();
+    let result = c.artisan(Scale::C).unwrap();
+    assert_eq!((result.duplicate_times, result.incomplete_rows), (1, 1));
+    let mut p = Profile::from_json(&result.profile.to_alog().unwrap()).unwrap();
+    assert_eq!(p.timeindex, [0, 1, 2, 0, 0, 0, 3, 0]);
+    assert_eq!(p.timex, [0., 151., 286., 326.]);
+    assert_eq!(p.temp1, [13., 23., 33., 43.]);
+    assert_eq!(p.temp2, [11., 20., 30., 40.]);
+    p.timeindex[6] = 4;
+    assert!(p.to_alog().is_err());
+    let mut shifted = c;
+    shifted.samples.last_mut().unwrap().elapsed_ms = Some(326001);
+    assert_eq!(shifted.artisan(Scale::F).unwrap().omitted_events, ["drop"]);
+}

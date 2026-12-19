@@ -9,6 +9,7 @@ src/adapter.rs
 src/analysis.rs
 src/api.rs
 src/api/tests.rs
+src/artisan.rs
 src/auth.rs
 src/auth/connect.rs
 src/auth/storage.rs

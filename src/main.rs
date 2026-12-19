@@ -34,6 +34,15 @@ enum Format {
 }
 #[derive(Subcommand)]
 enum Command {
+    #[cfg(feature = "artisan")]
+    /// Export one unsigned Artisan .alog with an explicit source scale
+    Artisan {
+        id: u64,
+        #[arg(long,value_parser=["C","F"])]
+        unit: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
     #[cfg(feature = "analysis")]
     /// Compute an exact trailing-window rate of rise and event readings
     Analyze {
@@ -219,6 +228,40 @@ async fn main() -> Result<()> {
     let api = api.as_ref();
     let fmt = cli.format;
     match &cli.command {
+        #[cfg(feature = "artisan")]
+        Command::Artisan { id, unit, out } => {
+            use roest_rs::artisan::Scale;
+            use std::os::unix::fs::OpenOptionsExt;
+            ensure!(!out.try_exists()?, "choose a new output path");
+            let c = read_capture(&cli, api, *id).await?;
+            let converted = c.artisan(if unit == "C" { Scale::C } else { Scale::F })?;
+            let bytes = converted.profile.to_alog()?;
+            let mut file = fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .mode(0o600)
+                .open(out)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            let n = converted.profile.timex.len();
+            output(
+                fmt,
+                vec![
+                    json!({"log":id,"samples":n,"duplicates":converted.duplicate_times,
+              "incomplete":converted.incomplete_rows,"omitted_events":converted.omitted_events}),
+                ],
+                true,
+                || {
+                    println!(
+                        "Exported {n} pairs · {} duplicates collapsed · {} incomplete rows skipped · omitted markers {:?}",
+                        converted.duplicate_times,
+                        converted.incomplete_rows,
+                        converted.omitted_events
+                    );
+                },
+            )
+        }
+
         #[cfg(feature = "analysis")]
         Command::Stats(filter) => {
             let rows = select(&cli, api, filter, false).await?;

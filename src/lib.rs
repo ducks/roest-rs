@@ -34,6 +34,8 @@ pub mod adapter;
 #[cfg(feature = "analysis")]
 pub mod analysis;
 pub mod api;
+#[cfg(feature = "artisan")]
+pub mod artisan;
 pub mod dataset;
 mod error;
 pub mod model;
