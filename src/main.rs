@@ -101,6 +101,9 @@ enum Command {
         id: u64,
     },
     Export {
+        /// Simultaneous live captures, from 1 to 16
+        #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u8).range(1..=16))]
+        concurrency: u8,
         #[command(flatten)]
         filter: Filter,
         #[arg(long, default_value = "data/export")]
@@ -554,7 +557,14 @@ async fn main() -> Result<()> {
                 filter.since.is_some() || filter.batches.is_some(),
                 "specify --since or --batches to scope imports"
             );
-            if let Command::Export { out, .. } = &cli.command {
+            if let Command::Export {
+                out, concurrency, ..
+            } = &cli.command
+            {
+                ensure!(
+                    *concurrency == 1 || api.is_some(),
+                    "concurrency applies only to live exports"
+                );
                 ensure!(!out.exists(), "output already exists, use a new --out path")
             }
             fs::DirBuilder::new()
@@ -570,15 +580,33 @@ async fn main() -> Result<()> {
                     .await?;
                 (report.roasts, report.samples, report.reused)
             } else {
-                let mut records = vec![];
-                for row in rows {
-                    let c = read_capture(&cli, api, row.id.parse()?).await?;
-                    c.check_summary(&row)?;
-                    records.push(c);
+                let Command::Export {
+                    out, concurrency, ..
+                } = &cli.command
+                else {
+                    unreachable!()
+                };
+                let mut records = Vec::new();
+                if let Some(client) = api {
+                    use futures_util::StreamExt;
+                    let ids = rows
+                        .iter()
+                        .map(|r| r.id.parse())
+                        .collect::<Result<Vec<u64>, _>>()?;
+                    let mut stream = Capture::stream(client, &ids, usize::from(*concurrency))?;
+                    for row in &rows {
+                        let c = stream.next().await.context("missing capture")??;
+                        c.check_summary(row)?;
+                        records.push(c);
+                    }
+                } else {
+                    for row in rows {
+                        let c = read_capture(&cli, None, row.id.parse()?).await?;
+                        c.check_summary(&row)?;
+                        records.push(c);
+                    }
                 }
-                if let Command::Export { out, .. } = &cli.command {
-                    dataset::export(out, &records)?;
-                }
+                dataset::export(out, &records)?;
                 (
                     records.len(),
                     records.iter().map(|c| c.samples.len()).sum(),

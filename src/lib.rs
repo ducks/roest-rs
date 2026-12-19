@@ -48,6 +48,6 @@ pub use api::{Api, Response};
 pub use dataset::Capture;
 pub use error::Error;
 pub use model::{Metrics, Roast, Sample};
-pub use query::{RoastQuery, Selection};
+pub use query::{RoastQuery, SelectedPage, Selection};
 pub mod sensors;
 pub use sensors::{Sensor, SensorConfig};

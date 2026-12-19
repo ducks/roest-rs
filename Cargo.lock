@@ -1163,6 +1163,7 @@ dependencies = [
  "chrono",
  "clap",
  "csv",
+ "futures-util",
  "reqwest",
  "rpassword",
  "rusqlite",
