@@ -140,7 +140,26 @@ to test access online. These checks discard response bodies after validation.
 For scripts use roest auth login --stdin --roast 2 with standard input
 redirected from a private file or secret manager. Do not pass the credential
 as a command argument. --stdin refuses interactive terminals. Login never
-prints the credential. The saved file is plaintext with mode 0600.
+prints the credential. File credentials use mode 0600. Plain tokens remain supported. JSON sessions may contain access_token
+and expires_at (Unix seconds). Status reports known expiry and expired sessions
+are rejected locally. Renewal requires login until a refresh flow is verified.
+
+### Accounts and local logout
+
+Set ROEST_ACCOUNT to a short name using letters, digits, underscores and
+hyphens. The default file remains auth and named accounts use auth-NAME.
+Set ROEST_KEYRING=1 to use Linux Secret Service through secret-tool from
+libsecret instead. Keyring storage requires an unlocked session. Failure
+does not fall back to file storage. Unset ROEST_TOKEN and ROEST_TOKEN_FILE
+before selecting named accounts or keyring mode to prevent accidental mixing.
+
+    ROEST_ACCOUNT=lab roest auth login --roast 2
+    ROEST_ACCOUNT=lab roest auth status
+    ROEST_ACCOUNT=lab roest auth logout
+
+Logout clears only the selected managed credential. External environment
+variables and explicit token files remain under your control. Logout does
+not revoke a token on the server.
 
 CLI credential precedence is ROEST_TOKEN, ROEST_TOKEN_FILE, then
 $XDG_CONFIG_HOME/roest/auth (default ~/.config/roest/auth). Login writes to

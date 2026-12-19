@@ -167,9 +167,13 @@ mod tests {
                 .unwrap();
             let tmp = tempfile::tempdir().unwrap();
             let dest = tmp.path().join("auth");
-            super::super::verify_and_save(&dest, &token, async |_| Ok(()))
-                .await
-                .unwrap();
+            super::super::verify_and_save(
+                &super::super::storage::Storage::File(dest.clone()),
+                &token,
+                async |_| Ok(()),
+            )
+            .await
+            .unwrap();
             let value = std::fs::read_to_string(dest).unwrap();
             assert!(!value.contains("discarded"));
             assert!(

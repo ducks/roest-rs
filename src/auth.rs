@@ -1,5 +1,6 @@
 //! CLI credential input and persistence. Verification uses the read-only library.
 mod connect;
+mod storage;
 use crate::{Format, output};
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
@@ -12,12 +13,15 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
+use storage::Storage;
 use zeroize::Zeroizing;
 
 const SETTINGS: &str = "https://connect.roestcoffee.com/settings/api";
 
 #[derive(Subcommand)]
 pub enum Auth {
+    /// Clear the selected local credential without server-side revocation
+    Logout,
     /// Verify and save a bearer credential or sign in with --connect
     Login {
         /// Interactive ROEST Connect password login with optional one-time code
@@ -120,15 +124,7 @@ fn token_path() -> Result<PathBuf> {
 
 /// CLI-only fallback. Library callers retain explicit control over file access.
 pub fn client() -> Result<Api> {
-    if env::var_os("ROEST_TOKEN").is_some() || env::var_os("ROEST_TOKEN_FILE").is_some() {
-        return Ok(Api::from_env()?);
-    }
-    let path = token_path()?;
-    ensure!(
-        path.try_exists()?,
-        "run roest auth login or set ROEST_TOKEN_FILE or ROEST_TOKEN"
-    );
-    Ok(Api::from_token_file(path)?)
+    Storage::select(false)?.read()
 }
 
 fn read_secret(piped: bool, open: bool) -> Result<Zeroizing<String>> {
@@ -190,56 +186,63 @@ fn save_private(path: &Path, token: &str) -> Result<()> {
 }
 
 async fn verify_and_save(
-    path: &Path,
+    storage: &Storage,
     secret: &str,
     verify: impl AsyncFnOnce(&Api) -> Result<()>,
 ) -> Result<()> {
     let api = Api::from_session(secret)?;
     verify(&api).await?;
-    save_private(path, secret.trim())
+    storage.save(secret.trim())
 }
 
 pub async fn run(command: &Auth, fmt: Format) -> Result<()> {
-    let (state, source) = match command {
+    let storage = Storage::select(matches!(command, Auth::Login { .. }))?;
+    let source = storage.source();
+    let mut expires_at = None;
+    let state = match command {
+        Auth::Logout => {
+            storage.clear()?;
+            "local credential removed"
+        }
         Auth::Login {
             connect,
             target,
             open,
             stdin,
         } => {
-            let path = token_path()?;
             let check = target.login_target(*stdin)?;
             let secret = if *connect {
                 connect::login().await?
             } else {
                 read_secret(*stdin, *open)?
             };
-            verify_and_save(&path, &secret, async |api| check.verify(api).await).await?;
+            verify_and_save(&storage, &secret, async |api| check.verify(api).await).await?;
             if env::var_os("ROEST_TOKEN").is_some() {
                 eprintln!("ROEST_TOKEN overrides the saved file. Unset it to use this login.");
             }
-            ("verified and saved", "file")
+            "verified and saved"
         }
         Auth::Status { target } => {
-            let api = client()?;
-            let source = if env::var_os("ROEST_TOKEN").is_some() {
-                "ROEST_TOKEN"
-            } else {
-                "file"
-            };
+            let api = storage.read()?;
+            expires_at = api.expires_at();
             if target.roast.is_some() || target.machine.is_some() {
                 target.verify(&api).await?;
-                ("verified", source)
+                "verified"
             } else {
-                ("configured, unchecked", source)
+                "configured, unchecked"
             }
         }
     };
     output(
         fmt,
-        vec![json!({"status":state,"source":source})],
+        vec![json!({"status":state,"source":source,"expires_at":expires_at})],
         true,
-        || println!("ROEST {state} ({source})"),
+        || {
+            println!("ROEST {state} ({source})");
+            if let Some(t) = expires_at.and_then(|t| chrono::DateTime::from_timestamp(t, 0)) {
+                println!("Expires {t}");
+            }
+        },
     )
 }
 
@@ -252,7 +255,8 @@ mod tests {
     async fn only_verified_credentials_can_replace_a_file() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("roest/auth");
-        verify_and_save(&path, "mock-first\n", async |_| Ok(()))
+        let storage = Storage::File(path.clone());
+        verify_and_save(&storage, "mock-first\n", async |_| Ok(()))
             .await
             .unwrap();
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
@@ -267,14 +271,14 @@ mod tests {
             0o700
         );
         let previous = fs::read(&path).unwrap();
-        let err = verify_and_save(&path, "mock-second", async |_| {
+        let err = verify_and_save(&storage, "mock-second", async |_| {
             Err(roest_rs::Error::AccessDenied(401).into())
         })
         .await
         .unwrap_err();
         assert!(!err.to_string().contains("mock-second"));
         assert!(previous == fs::read(&path).unwrap());
-        verify_and_save(&path, "mock-third", async |_| Ok(()))
+        verify_and_save(&storage, "mock-third", async |_| Ok(()))
             .await
             .unwrap();
         assert!(previous != fs::read(&path).unwrap());

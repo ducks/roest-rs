@@ -342,3 +342,73 @@ fn connect_login_is_interactive_and_exclusive() {
         assert!(!dir.path().join(".config/roest/auth").exists());
     }
 }
+
+#[test]
+fn session_expiry_is_checked_before_requests() {
+    use roest_rs::{Api, Error};
+    assert!(matches!(
+        Api::from_session(r#"{"access_token":"synthetic","expires_at":1}"#),
+        Err(Error::Expired)
+    ));
+    assert_eq!(Api::from_session("synthetic").unwrap().expires_at(), None);
+}
+
+#[cfg(feature = "cli")]
+#[test]
+fn account_logout_is_scoped() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("roest");
+    fs::create_dir(&dir).unwrap();
+    for n in ["auth", "auth-a", "auth-b"] {
+        let p = dir.join(n);
+        fs::write(&p, "mock").unwrap();
+        fs::set_permissions(p, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let run = |account: &str| {
+        Command::new(env!("CARGO_BIN_EXE_roest"))
+            .env_clear()
+            .env("XDG_CONFIG_HOME", tmp.path())
+            .env("ROEST_ACCOUNT", account)
+            .args(["auth", "logout"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(!run("../auth"));
+    assert!(run("a"));
+    assert!(!dir.join("auth-a").exists());
+    assert!(dir.join("auth-b").exists() && dir.join("auth").exists());
+}
+
+#[cfg(feature = "cli")]
+#[test]
+fn keyring_lookup_is_isolated_and_fails_closed() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let tool = tmp.path().join("secret-tool");
+    fs::write(
+        &tool,
+        r#"#!/bin/sh
+test "$*" = "lookup application roest-rs account named-lab" || exit 1
+echo mock-lookup
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+    let run = |a: &str| {
+        Command::new(env!("CARGO_BIN_EXE_roest"))
+            .env_clear()
+            .env("PATH", tmp.path())
+            .env("ROEST_ACCOUNT", a)
+            .env("ROEST_KEYRING", "1")
+            .args(["auth", "status"])
+            .output()
+            .unwrap()
+    };
+    let out = run("lab");
+    assert!(out.status.success());
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("mock-lookup"));
+    assert!(!run("other").status.success());
+}
