@@ -66,6 +66,16 @@ enum Command {
         window: u32,
     },
     #[cfg(feature = "analysis")]
+    /// Align candidate curves to the first log at a common marker
+    Align {
+        #[arg(num_args=2..,required=true)]
+        ids: Vec<u64>,
+        #[arg(long, value_enum, default_value = "charge")]
+        by: roest_rs::analysis::Anchor,
+        #[arg(long,default_value_t=30,value_parser=clap::value_parser!(u32).range(1..))]
+        window: u32,
+    },
+    #[cfg(feature = "analysis")]
     /// Compare selected log IDs using the same window in seconds
     Compare {
         #[arg(num_args=2..,required=true)]
@@ -378,6 +388,46 @@ async fn main() -> Result<()> {
                     );
                 }
             })
+        }
+        #[cfg(feature = "analysis")]
+        Command::Align { ids, by, window } => {
+            let reference = read_capture(&cli, api, ids[0]).await?;
+            let mut reports = Vec::new();
+            for id in &ids[1..] {
+                let candidate = read_capture(&cli, api, *id).await?;
+                reports.push(roest_rs::analysis::align(
+                    &reference,
+                    &candidate,
+                    *by,
+                    i64::from(*window) * 1000,
+                )?);
+            }
+            output(
+                fmt,
+                reports.iter().map(|a| json!(a)).collect(),
+                false,
+                || {
+                    println!("Reference {}  anchor {by:?}  RoR window {window} s", ids[0]);
+                    for a in reports {
+                        println!(
+                            "Log {}  marker {} s  reference {} s",
+                            a.id,
+                            seconds(Some(a.offset_ms)),
+                            seconds(Some(a.reference_offset_ms))
+                        );
+                        for (name, d) in [("BT", a.bean), ("RoR", a.ror)] {
+                            if let Some(d) = d {
+                                println!(
+                                    "  {name}  n={}  mean delta {:.3}  MAE {:.3}  RMSE {:.3}",
+                                    d.pairs, d.mean_signed, d.mean_absolute, d.rmse
+                                )
+                            } else {
+                                println!("  {name}  no matched readings")
+                            }
+                        }
+                    }
+                },
+            )
         }
         #[cfg(feature = "analysis")]
         Command::Analyze { window, .. } | Command::Compare { window, .. } => {
