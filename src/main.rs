@@ -134,6 +134,10 @@ enum Command {
         id: u64,
     },
     Export {
+        #[cfg(feature = "formats")]
+        /// Include Parquet, NDJSON and versioned row schemas
+        #[arg(long)]
+        extended: bool,
         /// Simultaneous live captures, from 1 to 16
         #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u8).range(1..=16))]
         concurrency: u8,
@@ -832,6 +836,13 @@ async fn main() -> Result<()> {
                         records.push(c);
                     }
                 }
+                #[cfg(feature = "formats")]
+                if matches!(cli.command, Command::Export { extended: true, .. }) {
+                    roest_rs::formats::export(out, &records)?;
+                } else {
+                    dataset::export(out, &records)?;
+                }
+                #[cfg(not(feature = "formats"))]
                 dataset::export(out, &records)?;
                 (
                     records.len(),

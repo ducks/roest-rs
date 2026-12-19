@@ -38,6 +38,8 @@ pub mod api;
 pub mod artisan;
 pub mod dataset;
 mod error;
+#[cfg(feature = "formats")]
+pub mod formats;
 pub mod model;
 pub mod observations;
 pub mod profile;

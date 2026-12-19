@@ -254,6 +254,18 @@ after model changes. A failed run can leave earlier records imported. Rerun
 the same scope to resume. Export reads live or replay data independently.
 Keep ranges small because exports assemble the selected data in memory.
 
+### Analytical files
+
+    cargo build --features formats --locked
+    target/debug/roest export --machine 1 --batches 3-4 --extended --out data/table
+
+formats::export includes the portable archive plus roasts and samples as
+NDJSON and Parquet. Each table has a v1.schema.json JSON Schema for a single
+JSON row. formats::ndjson also accepts a writer and an iterator. Parquet
+preserves sequence, duplicate offsets and nulls. Numeric model fields use
+signed 64-bit integers or doubles. Strings use UTF-8. Nested and arbitrary
+JSON fields use compact JSON text. All additional files are checksummed.
+
 ## Recorded metadata
 
     roest metadata 2 --format json
