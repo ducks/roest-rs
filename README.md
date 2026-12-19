@@ -8,9 +8,9 @@ POST to obtain an access token. Bearer login requires no password exchange.
 
     cargo install roest-rs --locked
 
-For the optional analysis commands and Artisan export, install with
+For the optional analysis, Artisan and extended export commands, install with
 
-    cargo install roest-rs --locked --features analysis,artisan
+    cargo install roest-rs --locked --features analysis,artisan,formats
 
 Use a current stable Rust toolchain and a C compiler for bundled SQLite.
 
@@ -32,7 +32,7 @@ For the library alone, disable default features.
 
 ```toml
 [dependencies]
-roest-rs = { version = "20261218.0.1", default-features = false }
+roest-rs = { version = "20261219.0.0", default-features = false }
 ```
 
 The default cli feature enables the executable and sqlite. Enable only

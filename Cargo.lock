@@ -1294,7 +1294,7 @@ dependencies = [
 
 [[package]]
 name = "roest-rs"
-version = "20261218.0.1"
+version = "20261219.0.0"
 dependencies = [
  "anyhow",
  "chrono",

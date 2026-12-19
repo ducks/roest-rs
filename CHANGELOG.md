@@ -1,5 +1,18 @@
 # Release history
 
+## 20261219.0.0
+
+- Compare raw API response shapes and inspect recorded machine, batch, profile and color metadata.
+- Stream selected pages, bound concurrent downloads, resume interrupted refreshes and inspect SQLite revisions.
+- Export Parquet, NDJSON and versioned JSON Schemas with the optional formats feature.
+- Import Artisan profiles from JSON or a restricted Python literal subset and preserve the original bytes.
+- Align curves at charge, estimated turning point, first crack or drop. Compare phase rates, targets and reference curves.
+- Read recorded inventory and cupping information. Live collections and API key headers require explicit configuration. Their ROEST contracts remain unverified.
+
+This date-based release changes the Cargo major version. Update existing dependency requirements to 20261219.0.0. The Linux archive includes all optional features. For the equivalent Cargo installation, run
+
+    cargo install roest-rs --locked --version 20261219.0.0 --features analysis,artisan,formats
+
 ## 20261218.0.1
 
 Added offline SQLite queries and resumable imports. List machines, profiles and inventory references from selected roasts.
