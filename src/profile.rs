@@ -17,6 +17,10 @@ pub struct ProfileSnapshot<'a> {
 }
 
 impl<'a> ProfileSnapshot<'a> {
+    /// Numeric source code when present. Unknown values remain in profile_type.
+    pub fn type_code(&self) -> Option<i64> {
+        self.profile_type?.as_i64()
+    }
     /// Borrow a profile_data object. Null and non-object values have no view.
     pub fn from_value(raw: &'a Value) -> Option<Self> {
         raw.as_object()?;

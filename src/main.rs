@@ -86,6 +86,10 @@ enum Command {
     Sensors {
         id: u64,
     },
+    /// Inspect recorded temperatures, colors and vendor identifiers
+    Metadata {
+        id: u64,
+    },
     /// Show logged event codes alongside coincident timestamps
     Timeline {
         id: u64,
@@ -426,7 +430,7 @@ async fn main() -> Result<()> {
                 },
             )
         }
-        Command::Roast { id } | Command::Timeline { id } => {
+        Command::Metadata { id } | Command::Roast { id } | Command::Timeline { id } => {
             let log = match api {
                 Some(a) => a.roast(*id).await?,
                 None if cli.offline_db.is_some() => {
@@ -435,6 +439,20 @@ async fn main() -> Result<()> {
                 None => Response::parse(fs::read(cli.raw.unwrap().join(format!("{id}.json")))?)?,
             };
             ensure!(log.value.id == *id, "log mismatch");
+            if matches!(cli.command, Command::Metadata { .. }) {
+                let mut data = json!(log.value.meta.recorded);
+                data["log_id"] = json!(id);
+                data["profile_type"] = log.value.meta.profile_data["profile_type"].clone();
+                data["reversed_drum_direction"] =
+                    log.value.meta.profile_data["reversed_drum_direction"].clone();
+                return output(fmt, vec![data.clone()], true, || {
+                    for (name, value) in data.as_object().unwrap() {
+                        if !value.is_null() {
+                            println!("{name:<26} {value}");
+                        }
+                    }
+                });
+            }
             if matches!(cli.command, Command::Timeline { .. }) {
                 let events = log.value.timeline()?;
                 return output(
