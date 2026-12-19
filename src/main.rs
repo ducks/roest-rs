@@ -36,6 +36,12 @@ enum Command {
     Auth(auth::Auth),
     /// List machines and profiles observed in matching summaries
     Catalog(Filter),
+    /// Show machines observed in selected logs
+    Machines(Filter),
+    /// Show historical profile snapshots for each selected roast
+    Profiles(Filter),
+    /// List available coffee and inventory references from logs
+    Inventory(Filter),
     /// Follow a selected log's machine link, returning live settings
     Machine {
         #[arg(long)]
@@ -189,6 +195,41 @@ async fn main() -> Result<()> {
                 println!(
                     "Linked resource {id} · {fields} fields · use --format json for private details"
                 )
+            })
+        }
+        Command::Machines(f) | Command::Profiles(f) | Command::Inventory(f) => {
+            use roest_rs::resources;
+            let rows = select(&cli, api, f, false).await?;
+            if matches!(cli.command, Command::Machines(_)) {
+                let list = resources::machines(&rows);
+                return output(fmt, list.iter().map(|v| json!(v)).collect(), false, || {
+                    for m in list {
+                        println!(
+                            "{}  {}  {} logs",
+                            m.id,
+                            m.name.unwrap_or("?"),
+                            m.log_ids.len()
+                        );
+                    }
+                });
+            }
+            let list = if matches!(cli.command, Command::Profiles(_)) {
+                resources::profiles(&rows)
+            } else {
+                resources::inventory(&rows)
+            };
+            output(fmt, list.iter().map(|v| json!(v)).collect(), false, || {
+                if list.is_empty() {
+                    println!("No references in selected logs");
+                }
+                for r in list {
+                    println!(
+                        "Log {}  {}  {}",
+                        r.log_id,
+                        r.profile_id.unwrap_or(""),
+                        r.name.unwrap_or("unlabeled")
+                    )
+                }
             })
         }
         Command::Catalog(f) => {

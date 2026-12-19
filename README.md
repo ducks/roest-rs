@@ -399,10 +399,20 @@ toolchains is unverified.
 Choose either the MIT license (LICENSE-MIT) or the Apache License, Version 2.0
 (LICENSE-APACHE). The package uses the SPDX expression MIT OR Apache-2.0.
 
-## Live resource commands
+## Resource discovery
 
+    roest machines --machine 1 --batches 3-4
+    roest profiles --machine 1 --since 2020-01-01
+    roest inventory --machine 1 --batches 3-4 --format json
     roest machine --log 2
     roest profile --log 2
+
+The plural commands use selected summaries and support --raw. They describe
+observed associations, not a complete account inventory. The machine filter
+is required by the verified listing endpoint. Use resources::machines,
+resources::profiles and resources::inventory with any set of normalized
+roasts, including mixed-machine selections. An empty inventory means no
+references were present. Profiles preserve per-roast snapshots.
 
 The two singular commands fetch one log then follow its validated link only.
 These live detail reads are provisional. Human output omits sensitive fields,

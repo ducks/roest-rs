@@ -39,6 +39,7 @@ pub mod observations;
 pub mod profile;
 pub use profile::ProfileSnapshot;
 mod query;
+pub mod resources;
 pub use api::{Api, Response};
 pub use dataset::Capture;
 pub use error::Error;
