@@ -143,6 +143,13 @@ enum Command {
         db: PathBuf,
         #[arg(long)]
         refresh: bool,
+        /// Recheck cached details and telemetry after this many seconds
+        #[arg(long, conflicts_with = "refresh")]
+        max_age: Option<u32>,
+    },
+    /// Show one local roast revision and last check time
+    SyncStatus {
+        id: u64,
     },
 }
 #[derive(Args)]
@@ -245,6 +252,12 @@ async fn main() -> Result<()> {
         ensure!(
             !matches!(cli.command, Command::Auth(_) | Command::Sync { .. }),
             "--offline-db is for reading only"
+        );
+    }
+    if matches!(cli.command, Command::SyncStatus { .. }) {
+        ensure!(
+            cli.offline_db.is_some(),
+            "sync-status requires --offline-db"
         );
     }
     let api = if cli.offline_db.is_none()
@@ -708,6 +721,22 @@ async fn main() -> Result<()> {
                 rows.iter().for_each(describe)
             })
         }
+        Command::SyncStatus { id } => {
+            let db = Store::read_only(cli.offline_db.as_ref().context("use --offline-db")?)?;
+            let s = db.status(*id)?.context("roast absent from cache")?;
+            output(fmt, vec![json!(s)], true, || {
+                println!(
+                    "Log {}  revision {}  {} samples  checked {}  pending refresh {}",
+                    s.id,
+                    s.revision,
+                    s.samples,
+                    s.checked_at
+                        .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
+                        .map_or_else(|| "unknown".to_owned(), |t| t.to_rfc3339()),
+                    s.pending_refresh
+                )
+            })
+        }
         Command::Export { filter, .. } | Command::Sync { filter, .. } => {
             let syncing = matches!(cli.command, Command::Sync { .. });
             ensure!(
@@ -729,9 +758,15 @@ async fn main() -> Result<()> {
                 .recursive(true)
                 .create("data")?;
             let rows = select(&cli, api, filter, true).await?;
-            let (count, points, reused) = if let Command::Sync { db, refresh, .. } = &cli.command {
+            let (count, points, reused) = if let Command::Sync {
+                db,
+                refresh,
+                max_age,
+                ..
+            } = &cli.command
+            {
                 let report = Store::open(db)?
-                    .sync_with(&rows, *refresh, async |id| {
+                    .sync_with_age(&rows, *refresh, *max_age, async |id| {
                         read_capture(&cli, api, id).await
                     })
                     .await?;
