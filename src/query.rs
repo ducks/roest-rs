@@ -20,6 +20,12 @@ pub struct Selection {
     /// True if discovery stopped at the page limit before exhausting results.
     pub truncated: bool,
 }
+/// A single page of matches in server order. Raw bytes contain all page rows.
+pub struct SelectedPage {
+    pub number: u32,
+    pub roasts: Vec<Roast>,
+    pub raw: Option<Vec<u8>>,
+}
 impl RoastQuery {
     /// Start with one page for the specified machine.
     pub fn new(machine: u64) -> Self {
@@ -73,19 +79,55 @@ impl RoastQuery {
         Ok(())
     }
     async fn run(&self, api: Option<&Api>, dir: Option<&Path>) -> Result<Selection, Error> {
+        let mut pages = Vec::new();
+        let mut rows = Vec::new();
+        let truncated = self
+            .visit(api, dir, async |page: SelectedPage| {
+                if let Some(raw) = page.raw {
+                    pages.push(raw);
+                }
+                rows.extend(page.roasts);
+                Ok(())
+            })
+            .await?;
+        rows.sort_by_key(|r| (r.batch, r.start));
+        Ok(Selection {
+            roasts: rows,
+            raw_pages: pages,
+            truncated,
+        })
+    }
+    /// Await the consumer before requesting each next page. Returns true if
+    /// truncated at the page limit. A later page can still invalidate a batch
+    /// selection, so defer irreversible work until this method succeeds.
+    pub async fn visit_pages(
+        &self,
+        api: &Api,
+        consume: impl AsyncFnMut(SelectedPage) -> Result<(), Error>,
+    ) -> Result<bool, Error> {
+        self.visit(Some(api), None, consume).await
+    }
+    async fn visit(
+        &self,
+        api: Option<&Api>,
+        dir: Option<&Path>,
+        mut consume: impl AsyncFnMut(SelectedPage) -> Result<(), Error>,
+    ) -> Result<bool, Error> {
         self.validate()?;
         let batches = self.batches.as_ref();
-        let mut pages = Vec::new();
+
         let mut truncated = false;
         let mut next = None::<String>;
         let mut ids = BTreeSet::new();
         let mut found = BTreeSet::new();
-        let mut rows = vec![];
+
         let mut visited = BTreeSet::new();
         for page in 1..=self.max_pages {
+            let mut raw = None;
+            let mut rows = Vec::new();
             let list = if let Some(api) = api {
                 let response = api.logs(self.machine, next.as_deref()).await?;
-                pages.push(response.raw);
+                raw = Some(response.raw);
                 response.value
             } else {
                 offline_page(
@@ -122,6 +164,12 @@ impl RoastQuery {
                 }
                 rows.push(row);
             }
+            consume(SelectedPage {
+                number: page,
+                roasts: rows,
+                raw,
+            })
+            .await?;
             next = list.next;
             if next.is_none() || batches.is_some_and(|r| r.clone().count() == found.len()) {
                 break;
@@ -134,12 +182,7 @@ impl RoastQuery {
         if batches.is_some_and(|r| found.len() != r.clone().count()) {
             return Err(Error::IncompleteRange);
         }
-        rows.sort_by_key(|r| (r.batch, r.start));
-        Ok(Selection {
-            roasts: rows,
-            raw_pages: pages,
-            truncated,
-        })
+        Ok(truncated)
     }
 }
 // Portable exports omit the discovery page, which can include unrelated roasts.

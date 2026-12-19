@@ -109,6 +109,69 @@ async fn selection_preserves_pages_and_reports_limits() {
 }
 
 #[tokio::test]
+async fn streamed_pages_stop_on_consumer_failure() {
+    let server = MockServer::start().await;
+    let api = Api::new(&server.uri(), "mock-only").unwrap();
+    let mut page: Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/page.json")).unwrap();
+    page["next"] = format!("{}/logs/?machine=1&event_flags=36&page=2", server.uri()).into();
+    Mock::given(path("/logs/"))
+        .respond_with(Reply::new(200).set_body_json(page))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = crate::RoastQuery::new(1)
+        .max_pages(2)
+        .visit_pages(&api, async |p| {
+            assert_eq!(p.number, 1);
+            assert_eq!(p.roasts.len(), 1);
+            assert!(p.raw.is_some());
+            Err(Error::InvalidSelection("stop"))
+        })
+        .await;
+    assert!(matches!(result, Err(Error::InvalidSelection("stop"))));
+}
+#[tokio::test]
+async fn ordered_stream_limits_in_flight_captures() {
+    use crate::Capture;
+    use futures_util::StreamExt;
+    let server = MockServer::start().await;
+    let api = Api::new(&server.uri(), "mock-only").unwrap();
+    assert!(Capture::stream(&api, &[1], 0).is_err());
+    assert!(Capture::stream(&api, &[1], 17).is_err());
+    for id in 1..=3 {
+        let mut log: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/log.json")).unwrap();
+        log["id"] = id.into();
+        let delay = if id == 1 { 120 } else { 0 };
+        Mock::given(path(format!("/logs/{id}/")))
+            .respond_with(
+                Reply::new(200)
+                    .set_body_json(log)
+                    .set_delay(Duration::from_millis(delay)),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(path("/datapoints/"))
+        .respond_with(Reply::new(200).set_body_string("[]"))
+        .expect(3)
+        .mount(&server)
+        .await;
+    let mut stream = Capture::stream(&api, &[1, 2, 3], 2).unwrap();
+    assert!(server.received_requests().await.unwrap().is_empty());
+    assert_eq!(stream.next().await.unwrap().unwrap().roast.id, "1");
+    let requests = server.received_requests().await.unwrap();
+    assert!(requests.iter().any(|r| r.url.path() == "/logs/2/"));
+    assert!(!requests.iter().any(|r| r.url.path() == "/logs/3/"));
+    for id in ["2", "3"] {
+        assert_eq!(stream.next().await.unwrap().unwrap().roast.id, id);
+    }
+    assert!(stream.next().await.is_none());
+}
+
+#[tokio::test]
 async fn linked_resources_are_opt_in_and_preserve_bodies() {
     let server = MockServer::start().await;
     let api = Api::new(&server.uri(), "mock-only").unwrap();

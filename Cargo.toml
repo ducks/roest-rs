@@ -25,6 +25,7 @@ cli = ["dep:rpassword", "dep:tempfile", "dep:zeroize", "dep:clap", "sqlite", "to
 sqlite = ["dep:rusqlite"]
 
 [dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 rpassword = { version = "7.5", optional = true }
 tempfile = { version = "3", optional = true }
 zeroize = { version = "1", optional = true }

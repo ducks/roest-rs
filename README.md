@@ -202,6 +202,21 @@ Use a private working directory. Treat raw responses, comments, share identifier
 normalized output and SQLite as confidential. Keep exports in ignored data/.
 Review CSV as data with formula evaluation disabled when using spreadsheet tools.
 
+## Streaming retrieval
+
+    roest export --machine 1 --batches 3-4 --concurrency 2 --out data/example
+
+Live exports default to one request at a time. Set --concurrency from 1 to
+16 for bounded retrieval after selection. The CLI retains completed captures
+until the portable export is written. Sync remains serial and resumable.
+
+RoastQuery::visit_pages awaits an async consumer for each SelectedPage in
+server order. Raw bytes include unselected summaries. Returning an error stops
+pagination. A later error can invalidate an earlier partial range. The result
+is true when the page limit truncated discovery. Capture::stream yields only
+requested IDs in input order. Use futures_util::StreamExt::next for incremental
+consumption. Dropping the stream cancels pending work.
+
 ## Portable schema 1
 
 Start with manifest.json. Verify the SHA-256 of every listed file before import.
@@ -377,7 +392,7 @@ with bearer authorization and Accept application/json; version=1.0.
 
 * /logs/?event_flags=36&machine={id} returned 25 summaries on page one,
   navigation metadata and an absolute next link. Ten were selected for detail. The client validates origin, path and filters,
-  disables redirects, and runs serially with 8 s connect and 30 s request
+  disables redirects, and defaults to serial requests with 8 s connect and 30 s request
   timeouts. Transport errors, 429 and server failures get up to three attempts.
 * /logs/{id}/ returned metadata including start, end, drop and first crack.
   For all ten, drop matched end and the first crack offset matched the UTC

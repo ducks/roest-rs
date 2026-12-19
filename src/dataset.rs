@@ -26,6 +26,23 @@ pub struct Capture {
     pub points: Vec<u8>,
 }
 impl Capture {
+    /// Fetch only the given IDs, yielding captures in input order. The limit
+    /// bounds concurrent captures (one HTTP request per capture at a time).
+    /// Dropping the stream cancels outstanding work without spawning tasks.
+    pub fn stream<'a>(
+        api: &'a Api,
+        ids: &'a [u64],
+        limit: usize,
+    ) -> Result<futures_util::stream::BoxStream<'a, Result<Self, Error>>, Error> {
+        use futures_util::{StreamExt, stream};
+        if !(1..=16).contains(&limit) {
+            return Err(Error::InvalidSelection("concurrency must be 1 through 16"));
+        }
+        Ok(stream::iter(ids.iter().copied())
+            .map(move |id| Self::fetch(api, id))
+            .buffered(limit)
+            .boxed())
+    }
     /// Fetch the detail and telemetry for exactly one log.
     pub async fn fetch(api: &Api, id: u64) -> Result<Self, Error> {
         let log = api.roast(id).await?;
