@@ -599,3 +599,32 @@ fn explicit_key_config_isolated() {
             .success()
     );
 }
+
+#[cfg(feature = "cli")]
+#[test]
+fn status_accepts_global_database_before_command() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("journal.sqlite");
+    let c = Capture::from_raw(
+        2,
+        include_bytes!("fixtures/log.json").to_vec(),
+        include_bytes!("fixtures/points.json").to_vec(),
+    )
+    .unwrap();
+    roest_rs::dataset::Store::open(&db)
+        .unwrap()
+        .save(&c.roast, &c)
+        .unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_roest"))
+        .env_clear()
+        .arg("--offline-db")
+        .arg(db)
+        .args(["sync-status", "2", "--format", "json"])
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()["revision"],
+        1
+    );
+}

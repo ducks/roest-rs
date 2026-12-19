@@ -506,6 +506,25 @@ Each complete record commits separately. Repeat a failed sync with identical
 filters to resume. Finished records whose summaries still match are counted
 without downloading or decoding telemetry. Use --refresh for invisible edits.
 
+### Revision history and interrupted refreshes
+
+    roest sync --machine 1 --batches 3-4 --max-age 86400
+    roest --offline-db data/roests.sqlite sync-status 2
+
+Default sync reuses completed rows while the summary matches. --max-age
+is in seconds and detects historical edits hidden from listings on the next
+eligible sync. Zero always checks. --refresh rechecks the selection and can
+resume an interrupted refresh with the same ordered summaries. Completed
+refreshes clear their checkpoints. Interrupted runs may leave checkpoints
+until that selection is retried. Progress is per complete roast.
+
+Store::open initializes history on existing caches. Open once in write mode
+before using status on a legacy cache. Store::status reports the last successful
+fetch time in Unix seconds. Store::revision reads one-based original bodies.
+Changes to either response (including formatting) archive the preceding
+pair atomically. Identical responses update check time only. Archives retain
+private data and grow with revisions.
+
 ## Optional analysis
 
     cargo build --locked --features analysis
