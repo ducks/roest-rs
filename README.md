@@ -417,3 +417,20 @@ references were present. Profiles preserve per-roast snapshots.
 The two singular commands fetch one log then follow its validated link only.
 These live detail reads are provisional. Human output omits sensitive fields,
 while JSON and CSV expose private detail. No additional routes are assumed.
+
+## Offline queries and backfills
+
+    roest sync --machine 1 --batches 3-4 --db data/journal.sqlite
+    roest --offline-db data/journal.sqlite roasts --machine 1
+    roest --offline-db data/journal.sqlite inspect 2
+    roest --offline-db data/journal.sqlite export --machine 1 --batches 3-4 --out data/copy
+
+Store::read_only opens an existing SQLite database. Store::query accepts the
+same RoastQuery filters as discovery and scans all matching local metadata.
+Store::capture reconstructs one record from its original bodies. No credentials
+are required in offline mode. Linked live requests and sync cannot use it.
+
+Store::sync_with accepts selected summaries and an async fetch function.
+Each complete record commits separately. Repeat a failed sync with identical
+filters to resume. Finished records whose summaries still match are counted
+without downloading or decoding telemetry. Use --refresh for invisible edits.

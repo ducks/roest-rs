@@ -6,11 +6,11 @@ use std::{collections::BTreeSet, fs, ops::RangeInclusive, path::Path};
 /// Discovery only. Neither details nor telemetry are downloaded by listing.
 #[derive(Clone, Debug)]
 pub struct RoastQuery {
-    machine: u64,
-    since: Option<NaiveDate>,
-    until: Option<NaiveDate>,
-    batches: Option<RangeInclusive<u64>>,
-    max_pages: u32,
+    pub(crate) machine: u64,
+    pub(crate) since: Option<NaiveDate>,
+    pub(crate) until: Option<NaiveDate>,
+    pub(crate) batches: Option<RangeInclusive<u64>>,
+    pub(crate) max_pages: u32,
 }
 /// Filtered summaries and original unfiltered live response bodies.
 pub struct Selection {
@@ -59,7 +59,7 @@ impl RoastQuery {
     pub async fn replay(&self, dir: impl AsRef<Path>) -> Result<Selection, Error> {
         self.run(None, Some(dir.as_ref())).await
     }
-    async fn run(&self, api: Option<&Api>, dir: Option<&Path>) -> Result<Selection, Error> {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
         let batches = self.batches.as_ref();
         if self.max_pages == 0 {
             return Err(Error::InvalidSelection("max-pages must be positive"));
@@ -70,6 +70,11 @@ impl RoastQuery {
         if batches.is_some_and(|r| r.is_empty() || r.end() - r.start() >= 10000) {
             return Err(Error::InvalidSelection("invalid batch interval"));
         }
+        Ok(())
+    }
+    async fn run(&self, api: Option<&Api>, dir: Option<&Path>) -> Result<Selection, Error> {
+        self.validate()?;
+        let batches = self.batches.as_ref();
         let mut pages = Vec::new();
         let mut truncated = false;
         let mut next = None::<String>;
