@@ -1,8 +1,8 @@
 # roest-rs
 
 Read ROEST Connect roasts into a portable dataset. The Rust crate is
-roest_rs and the Linux CLI is roest. The client uses read-only requests and requires
-no browser or automated login.
+roest_rs and the Linux CLI is roest. Roast data access is read-only. The optional CLI Connect login makes a single
+POST to obtain an access token. Bearer login requires no password exchange.
 
 ## Install
 
@@ -89,6 +89,66 @@ must be complete. Results are ordered by batch. Export requires a fresh output
 directory (default data/export). Its parent must exist. Use --out to change it.
 The default display is human-readable. --format json or csv changes stdout,
 including the import/export summary. Both file formats are always exported.
+
+### Interactive Connect login (experimental)
+
+    roest auth login --connect --roast 2
+    roest auth status --roast 2
+
+Replace 2 with a known roast ID. Alternatively supply --machine ID. The CLI
+prompts for the OAuth client ID (or reads ROEST_CLIENT_ID), username, password
+and one-time code with terminal echo disabled. Use an authorized client ID.
+Leave the code blank when unused. No account values are built into the CLI.
+Do not pass a password or one-time code on the command line.
+
+This opt-in mode implements a legacy password grant observed in the
+Connect web client. Current OAuth security guidance prohibits this grant
+for new integrations (https://www.rfc-editor.org/rfc/rfc9700.html#section-2.4).
+Prefer bearer login when available. Only use Connect login with a trusted
+build and terminal, since the CLI handles the account password directly.
+
+The request sends JSON to https://api.roestcoffee.com/o/token/ once with
+grant_type=password, username, password, otp and client_id. No redirects,
+automatic retries or existing access token are used. The request format
+comes from a browser capture. The success response is an unverified
+assumption tested with mocks. The CLI expects a nonempty access_token and,
+when present, a Bearer token_type. It discards any refresh token. It saves
+the access token after a separate read-only check succeeds. When expires_in
+is present, the session includes the absolute Unix expiry and is checked locally. No login
+responses or account passwords are written to disk. An unsuccessful login
+leaves the previous credential file unchanged.
+
+### Bearer login
+
+    roest auth login --open --roast 2
+    roest auth status
+    roest auth status --roast 2
+
+Replace 2 with a log ID you can access. The optional --open flag launches
+ROEST Connect API settings with xdg-open on Linux. You sign in and create any
+key there yourself. The CLI prompts for a bearer credential with echo disabled.
+Never enter your account password at the bearer prompt. Successful verification replaces the local
+credential using a private temporary file and an atomic rename. A failed
+check leaves the previous credential intact.
+
+Login checks the selected roast with a single detail GET and no telemetry.
+Alternatively use --machine ID to check a nonempty first page of summaries.
+Without a target login uses ROEST_MACHINE or prompts for a roast ID.
+Bare auth status checks local configuration only. Supply --roast or --machine
+to test access online. These checks discard response bodies after validation.
+
+For scripts use roest auth login --stdin --roast 2 with standard input
+redirected from a private file or secret manager. Do not pass the credential
+as a command argument. --stdin refuses interactive terminals. Login never
+prints the credential. The saved file is plaintext with mode 0600.
+
+CLI credential precedence is ROEST_TOKEN, ROEST_TOKEN_FILE, then
+$XDG_CONFIG_HOME/roest/auth (default ~/.config/roest/auth). Login writes to
+ROEST_TOKEN_FILE when set, otherwise to the default location. An existing
+ROEST_TOKEN overrides the saved credential until unset. The library's
+Api::from_env remains environment-only. Use Api::from_token_file explicitly
+to share the CLI file with a library consumer. No automatic renewal, key
+generation or revocation is implemented.
 
 ### Authentication references
 

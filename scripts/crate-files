@@ -8,6 +8,8 @@ README.md
 src/adapter.rs
 src/api.rs
 src/api/tests.rs
+src/auth.rs
+src/auth/connect.rs
 src/dataset.rs
 src/error.rs
 src/lib.rs
