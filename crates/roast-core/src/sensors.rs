@@ -1,6 +1,6 @@
-//! Borrowed views of ROEST sensor configuration. No telemetry or network
+//! Borrowed views of recorded sensor configuration. No telemetry or network
 //! request is needed. All original fields remain accessible through `raw`.
-use crate::{Roast, adapter::Log};
+use crate::Roast;
 use serde_json::Value;
 
 /// Machine capabilities recorded at the time of a roast. An omitted flag
@@ -81,25 +81,8 @@ impl<'a> SensorConfig<'a> {
     }
 }
 
-impl Log {
-    /// Read the configuration in a listing summary or detail response.
-    ///
-    /// ```
-    /// use roest_rs::Response;
-    /// use roest_rs::adapter::Log;
-    /// let log = Response::<Log>::parse(include_bytes!("../tests/fixtures/log.json").to_vec())?.value;
-    /// let config = log.sensor_config().unwrap();
-    /// assert_eq!(config.label("tc0"), Some("Drum"));
-    /// assert_eq!(config.label("rtd2"), None);
-    /// # Ok::<(), roest_rs::Error>(())
-    /// ```
-    pub fn sensor_config(&self) -> Option<SensorConfig<'_>> {
-        SensorConfig::from_value(&self.meta.sensor_config)
-    }
-}
-
 impl Roast {
-    /// Borrow ROEST configuration without altering the normalized record or export.
+    /// Borrow recorded configuration without altering the normalized record or export.
     pub fn sensor_config(&self) -> Option<SensorConfig<'_>> {
         SensorConfig::from_value(&self.sensor_config)
     }

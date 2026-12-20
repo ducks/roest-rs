@@ -1293,19 +1293,76 @@ dependencies = [
 ]
 
 [[package]]
-name = "roest-rs"
-version = "20261219.0.0"
+name = "roast-analysis"
+version = "20261220.0.0"
+dependencies = [
+ "clap",
+ "roast-core",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "roast-core"
+version = "20261220.0.0"
+dependencies = [
+ "chrono",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "roast-formats"
+version = "20261220.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "parquet",
+ "roast-analysis",
+ "roast-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "roest-cli"
+version = "20261220.0.0"
 dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "futures-util",
+ "reqwest",
+ "roast-analysis",
+ "roest-client",
+ "rpassword",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "wiremock",
+ "zeroize",
+]
+
+[[package]]
+name = "roest-client"
+version = "20261220.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
  "csv",
  "futures-util",
  "parquet",
  "reqwest",
- "rpassword",
+ "roast-analysis",
+ "roast-core",
+ "roast-formats",
  "rusqlite",
- "schemars",
  "serde",
  "serde_json",
  "sha2",
@@ -1313,7 +1370,19 @@ dependencies = [
  "thiserror",
  "tokio",
  "wiremock",
- "zeroize",
+]
+
+[[package]]
+name = "roest-rs"
+version = "20261220.0.0"
+dependencies = [
+ "anyhow",
+ "csv",
+ "roest-cli",
+ "roest-client",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

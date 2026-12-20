@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# Exercise the publication path in an isolated copy of the reviewed archive.
+# Cargo stages unpublished workspace dependencies in a temporary local registry.
 set -euo pipefail
 version=$(awk -F '"' '/^version =/{print $2;exit}' Cargo.toml)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-tar -xzf "target/package/roest-rs-$version.crate" -C "$tmp"
-cd "$tmp/roest-rs-$version"
-cp Cargo.toml.orig Cargo.toml
-cargo publish --dry-run --locked --registry crates-io
-cargo install --locked --offline --path . --root "$tmp/install"
+cargo publish --dry-run --workspace --locked --registry crates-io
+cargo install --locked --offline --path . --root "$tmp/install" --all-features
 test "$("$tmp/install/bin/roest" --version)" = "roest $version"
 "$tmp/install/bin/roest" --help

@@ -1,0 +1,33 @@
+[package]
+name = "roast-formats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = ["crates-io"]
+description = "Artisan profiles and analytical exports for coffee roasting records"
+include = ["src/**", "examples/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+
+[features]
+default = ["artisan"]
+artisan = ["dep:chrono", "dep:sha2"]
+tables = ["dep:parquet", "dep:schemars", "roast-core/schema"]
+
+[dependencies]
+roast-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+parquet = { workspace = true, optional = true }
+schemars = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
+roast-analysis.workspace = true
+
+[[example]]
+name = "artisan-analysis"
+required-features = ["artisan"]

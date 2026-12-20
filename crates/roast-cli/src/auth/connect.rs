@@ -177,7 +177,7 @@ mod tests {
             let value = std::fs::read_to_string(dest).unwrap();
             assert!(!value.contains("discarded"));
             assert!(
-                roest_rs::Api::from_session(&value)
+                roest_client::Api::from_session(&value)
                     .unwrap()
                     .expires_at()
                     .is_some()

@@ -1,8 +1,8 @@
 //! Read a restricted subset of Artisan's Python-literal and JSON files.
 //! No execution, imports, evaluation, or external interpreter.
 use super::{Profile, Scale};
-use crate::{Roast, Sample};
 use anyhow::{Context, Result, bail, ensure};
+use roast_core::{Roast, Sample};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, os::unix::fs::DirBuilderExt, path::Path};
@@ -91,6 +91,11 @@ fn reading(v: f64) -> Option<f64> {
 }
 
 impl Imported {
+    /// Borrow this profile for analysis or conversion without an adapter.
+    pub fn record(&self) -> roast_core::Record<'_> {
+        roast_core::Record::new(&self.roast, &self.samples)
+    }
+
     /// Preserve all input bytes and sample order. Time is relative to charge
     /// when marked, otherwise relative to the recording origin.
     pub fn from_alog(original: Vec<u8>) -> Result<Self> {

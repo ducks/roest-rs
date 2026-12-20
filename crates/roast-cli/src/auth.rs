@@ -4,7 +4,7 @@ mod storage;
 use crate::{Format, output};
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
-use roest_rs::Api;
+use roest_client::Api;
 use serde_json::json;
 use std::{
     env, fs,
@@ -272,7 +272,7 @@ mod tests {
         );
         let previous = fs::read(&path).unwrap();
         let err = verify_and_save(&storage, "mock-second", async |_| {
-            Err(roest_rs::Error::AccessDenied(401).into())
+            Err(roest_client::Error::AccessDenied(401).into())
         })
         .await
         .unwrap_err();

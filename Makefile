@@ -10,13 +10,18 @@ format: ## Format Rust
 >cargo fmt --all
 lint: ## Check formatting and Clippy
 >cargo fmt --all -- --check
->cargo clippy --locked --all-targets --all-features -- -D warnings
+>cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
 test: ## Run offline fixtures and loopback HTTP tests
->cargo test --locked --all-features
+>cargo test --workspace --locked --all-features
 >cargo test --locked --no-default-features
+>cargo check -p roest-client --locked --no-default-features
+>cargo check -p roast-formats --locked --no-default-features --features tables
+>cargo check -p roast-analysis --locked --no-default-features
+>bash scripts/dependencies.sh
 >cargo check --locked --no-default-features --features sqlite
 demo: ## Verify the synthetic offline import workflow
 >cargo test --locked --test replay offline_export_and_incremental_sync
+>cargo run --locked -p roast-formats --example artisan-analysis
 check: lint test ## Run local and CI quality gates
 build: ## Compile optimized CLI and library
 >cargo build --locked --release

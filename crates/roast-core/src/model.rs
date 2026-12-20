@@ -6,8 +6,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 pub type Time = DateTime<Utc>;
 
-#[cfg_attr(feature = "formats", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Roast {
     pub id: String,
     pub batch: Option<u64>,
@@ -32,7 +32,7 @@ pub struct Roast {
     pub events: Value,
     pub metrics: Metrics,
 }
-#[cfg_attr(feature = "formats", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Metrics {
     pub duration_ms: Option<i64>,
@@ -77,8 +77,8 @@ impl Roast {
         }
     }
 }
-#[cfg_attr(feature = "formats", derive(schemars::JsonSchema))]
-#[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Sample {
     pub sequence: usize,
     pub elapsed_ms: Option<i64>,

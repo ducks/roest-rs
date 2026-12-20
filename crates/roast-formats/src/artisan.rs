@@ -1,7 +1,7 @@
 //! An unsigned Artisan profile containing the measured ET/BT curves.
 //! The exported fields use literals common to JSON and Python's literal reader.
-use crate::Capture;
 use anyhow::{Result, ensure};
+use roast_core::Record;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -85,78 +85,76 @@ impl Profile {
     }
 }
 
-impl Capture {
-    /// Use the last complete ET/BT pair at each offset. Event markers are
-    /// emitted only at exact sample offsets and in strictly increasing order.
-    pub fn artisan(&self, mode: Scale) -> Result<Conversion> {
-        let mut rows = BTreeMap::new();
-        let mut duplicate_times = 0;
-        let mut incomplete_rows = 0;
-        for row in &self.samples {
-            match (
-                row.elapsed_ms,
-                row.environmental_temperature,
-                row.bean_temperature,
-            ) {
-                (Some(t), Some(et), Some(bt)) => {
-                    if rows.insert(t, (et, bt)).is_some() {
-                        duplicate_times += 1;
-                    }
+/// Use the last complete ET/BT pair at each offset. Event markers are
+/// emitted only at exact sample offsets and in strictly increasing order.
+pub fn convert(record: Record<'_>, mode: Scale) -> Result<Conversion> {
+    let mut rows = BTreeMap::new();
+    let mut duplicate_times = 0;
+    let mut incomplete_rows = 0;
+    for row in record.samples {
+        match (
+            row.elapsed_ms,
+            row.environmental_temperature,
+            row.bean_temperature,
+        ) {
+            (Some(t), Some(et), Some(bt)) => {
+                if rows.insert(t, (et, bt)).is_some() {
+                    duplicate_times += 1;
                 }
-                _ => incomplete_rows += 1,
             }
+            _ => incomplete_rows += 1,
         }
-        let r = &self.roast;
-        let mut timeindex = [-1, 0, 0, 0, 0, 0, 0, 0];
-        let mut omitted_events = vec![];
-        let times: Vec<_> = rows.keys().copied().collect();
-        let mut previous = -1;
-        for (slot, name, event) in [
-            (0, "charge", r.start),
-            (1, "dry_end", r.dry_end),
-            (2, "first_crack", r.first_crack.or(r.first_crack_event)),
-            (6, "drop", r.drop),
-        ] {
-            let Some(at) = event else { continue };
-            let index = r.start.and_then(|start| {
-                let diff = at - start;
-                if diff.subsec_nanos() % 1_000_000 != 0 {
-                    return None;
-                }
-                times
-                    .binary_search(&diff.num_milliseconds())
-                    .ok()
-                    .map(|v| v as i64)
-            });
-            if let Some(i) = index.filter(|&i| i > previous && (slot == 0 || i > 0)) {
-                timeindex[slot] = i;
-                previous = i;
-            } else {
-                omitted_events.push(name)
-            }
-        }
-        let profile = Profile {
-            mode,
-            timeindex,
-            title: r
-                .profile_name
-                .clone()
-                .unwrap_or_else(|| format!("Roast {}", r.id)),
-            timex: times.into_iter().map(|x| x as f64 / 1000.).collect(),
-            temp1: rows.values().map(|v| v.0).collect(),
-            temp2: rows.values().map(|v| v.1).collect(),
-            roastbatchnr: r.batch,
-            roastepoch: r.start.map(|t| t.timestamp()),
-            beans: r.coffee_name.clone(),
-        };
-        profile.validate()?;
-        Ok(Conversion {
-            profile,
-            incomplete_rows,
-            duplicate_times,
-            omitted_events,
-        })
     }
+    let r = record.roast;
+    let mut timeindex = [-1, 0, 0, 0, 0, 0, 0, 0];
+    let mut omitted_events = vec![];
+    let times: Vec<_> = rows.keys().copied().collect();
+    let mut previous = -1;
+    for (slot, name, event) in [
+        (0, "charge", r.start),
+        (1, "dry_end", r.dry_end),
+        (2, "first_crack", r.first_crack.or(r.first_crack_event)),
+        (6, "drop", r.drop),
+    ] {
+        let Some(at) = event else { continue };
+        let index = r.start.and_then(|start| {
+            let diff = at - start;
+            if diff.subsec_nanos() % 1_000_000 != 0 {
+                return None;
+            }
+            times
+                .binary_search(&diff.num_milliseconds())
+                .ok()
+                .map(|v| v as i64)
+        });
+        if let Some(i) = index.filter(|&i| i > previous && (slot == 0 || i > 0)) {
+            timeindex[slot] = i;
+            previous = i;
+        } else {
+            omitted_events.push(name)
+        }
+    }
+    let profile = Profile {
+        mode,
+        timeindex,
+        title: r
+            .profile_name
+            .clone()
+            .unwrap_or_else(|| format!("Roast {}", r.id)),
+        timex: times.into_iter().map(|x| x as f64 / 1000.).collect(),
+        temp1: rows.values().map(|v| v.0).collect(),
+        temp2: rows.values().map(|v| v.1).collect(),
+        roastbatchnr: r.batch,
+        roastepoch: r.start.map(|t| t.timestamp()),
+        beans: r.coffee_name.clone(),
+    };
+    profile.validate()?;
+    Ok(Conversion {
+        profile,
+        incomplete_rows,
+        duplicate_times,
+        omitted_events,
+    })
 }
 
 mod import;

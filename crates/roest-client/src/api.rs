@@ -287,7 +287,7 @@ impl Api {
     /// No link means no request, even if the snapshot has an ID.
     ///
     /// ```no_run
-    /// use roest_rs::{Api, Error};
+    /// use roest_client::{Api, Error};
     /// async fn profile(api:&Api, id:u64) -> Result<(), Error> {
     ///     let log=api.roast(id).await?.value;
     ///     if let Some(profile)=api.profile_for(&log).await? {

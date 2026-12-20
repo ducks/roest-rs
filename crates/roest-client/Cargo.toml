@@ -1,0 +1,38 @@
+[package]
+name = "roest-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = ["crates-io"]
+description = "Read-only ROEST API client, capture replay and SQLite storage"
+include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT", "tests/fixtures/*.json"]
+
+[features]
+analysis = ["dep:roast-analysis"]
+artisan = ["dep:roast-formats", "roast-formats/artisan"]
+formats = ["dep:roast-formats", "roast-formats/tables"]
+sqlite = ["dep:rusqlite"]
+
+[dependencies]
+roast-core.workspace = true
+roast-analysis = { workspace = true, optional = true }
+roast-formats = { workspace = true, optional = true }
+anyhow.workspace = true
+chrono.workspace = true
+csv.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+rusqlite = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+parquet.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+wiremock.workspace = true

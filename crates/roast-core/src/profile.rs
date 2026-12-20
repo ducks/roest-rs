@@ -1,5 +1,5 @@
 //! Read the profile snapshot recorded on a log, even during offline replay.
-use crate::{Roast, adapter::Log};
+use crate::Roast;
 use serde_json::Value;
 
 /// Embedded profile data from roast time. No current profile request is made.
@@ -32,13 +32,6 @@ impl<'a> ProfileSnapshot<'a> {
             reversed_drum_direction: raw["reversed_drum_direction"].as_bool(),
             raw,
         })
-    }
-}
-
-impl Log {
-    /// Inspect profile_data on a summary or detail, independent of its profile link.
-    pub fn profile_snapshot(&self) -> Option<ProfileSnapshot<'_>> {
-        ProfileSnapshot::from_value(&self.meta.profile_data)
     }
 }
 

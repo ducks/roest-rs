@@ -1,0 +1,19 @@
+[package]
+name = "roast-analysis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = ["crates-io"]
+description = "Roast curve alignment, phase analysis and statistics"
+include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+
+[features]
+cli = ["dep:clap"]
+
+[dependencies]
+roast-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+clap = { workspace = true, optional = true }
