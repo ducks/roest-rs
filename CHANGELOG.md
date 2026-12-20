@@ -1,5 +1,15 @@
 # Release history
 
+## 20261220.0.0
+
+Split the project into a Cargo workspace. Use roast-core, roast-analysis and
+roast-formats independently of the ROEST API. Capture::record and
+Imported::record borrow the same model for analysis without copying samples.
+
+The root roest-rs package keeps the existing imports, feature names and
+roest executable. roest-client contains the adapter and optional SQLite
+cache. roest-cli provides command handling. All packages use MIT OR Apache-2.0.
+
 ## 20261219.0.0
 
 - Compare raw API response shapes and inspect recorded machine, batch, profile and color metadata.

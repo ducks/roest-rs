@@ -26,6 +26,11 @@ pub struct Capture {
     pub points: Vec<u8>,
 }
 impl Capture {
+    /// Borrow the normalized data for use with source-independent libraries.
+    pub fn record(&self) -> roast_core::Record<'_> {
+        roast_core::Record::new(&self.roast, &self.samples)
+    }
+
     /// Fetch only the given IDs, yielding captures in input order. The limit
     /// bounds concurrent captures (one HTTP request per capture at a time).
     /// Dropping the stream cancels outstanding work without spawning tasks.

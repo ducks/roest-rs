@@ -1,0 +1,19 @@
+[package]
+name = "roast-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = ["crates-io"]
+description = "Neutral coffee roast metadata, measurements and metrics"
+include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+
+[features]
+schema = ["dep:schemars"]
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars = { workspace = true, optional = true }

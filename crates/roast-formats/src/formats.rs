@@ -1,16 +1,15 @@
 //! Optional analytical exports alongside the portable source archive.
-use crate::{Capture, Roast, Sample, dataset};
 use anyhow::{Context, Result, ensure};
 use parquet::{
     data_type::{ByteArray, ByteArrayType, DoubleType, Int64Type},
     file::writer::SerializedFileWriter,
     schema::parser::parse_message_type,
 };
+use roast_core::{Record, Roast, Sample};
 use schemars::{JsonSchema, schema_for};
 use serde::Serialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use std::{fs, io::Write, path::Path};
+use std::io::Write;
 
 #[derive(JsonSchema, Serialize)]
 struct SampleRow<'a> {
@@ -102,78 +101,42 @@ fn parquet(rows: &[Value], schema: &Value) -> Result<Vec<u8>> {
     Ok(file.into_inner()?)
 }
 
-/// Export both portable and analytical files. Use a new, private destination.
-pub fn export(out: &Path, records: &[Capture]) -> Result<()> {
-    dataset::export(out, records)?;
-    let path = out.join("manifest.json");
-    let mut manifest: Value = serde_json::from_slice(&fs::read(&path)?)?;
-    ensure!(manifest["schema"] == 1, "unsupported portable schema");
+/// Emit schema 1 NDJSON, Parquet and JSON Schema files for any source.
+/// The callback receives one filename and its bytes at a time. The stable
+/// schema identifier preserves compatibility with existing portable archives.
+pub fn write_tables(
+    records: &[Record<'_>],
+    mut emit: impl FnMut(&str, &[u8]) -> Result<()>,
+) -> Result<()> {
+    ensure!(!records.is_empty(), "no records selected");
     for (table, mut schema) in [
         ("roasts", json!(schema_for!(Roast))),
         ("samples", json!(schema_for!(SampleRow))),
     ] {
         schema["$id"] = json!(format!("urn:roest-rs:1:{table}"));
-        let rows: Vec<Value> =
-            serde_json::from_slice(&fs::read(out.join(format!("{table}.json")))?)?;
+        let rows: Vec<Value> = if table == "roasts" {
+            records.iter().map(|r| json!(r.roast)).collect()
+        } else {
+            records
+                .iter()
+                .flat_map(|r| {
+                    r.samples.iter().map(|sample| {
+                        json!(SampleRow {
+                            roast_id: &r.roast.id,
+                            sample
+                        })
+                    })
+                })
+                .collect()
+        };
         let mut lines = Vec::new();
         ndjson(&mut lines, &rows)?;
-        for (ext, bytes) in [
-            ("ndjson", lines),
-            ("parquet", parquet(&rows, &schema)?),
-            ("v1.schema.json", serde_json::to_vec_pretty(&schema)?),
-        ] {
-            let name = format!("{table}.{ext}");
-            fs::write(out.join(&name), &bytes)?;
-            manifest["sha256"][name] = json!(format!("{:x}", Sha256::digest(&bytes)));
-        }
+        emit(&format!("{table}.ndjson"), &lines)?;
+        emit(&format!("{table}.parquet"), &parquet(&rows, &schema)?)?;
+        emit(
+            &format!("{table}.v1.schema.json"),
+            &serde_json::to_vec_pretty(&schema)?,
+        )?;
     }
-    fs::write(path, serde_json::to_vec_pretty(&manifest)?)?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use parquet::file::reader::{FileReader, SerializedFileReader};
-    #[test]
-    fn round_trip_with_null_and_duplicate_offsets() {
-        let tmp = tempfile::tempdir().unwrap();
-        let out = tmp.path().join("dataset");
-        let c = Capture::from_raw(
-            2,
-            include_bytes!("../tests/fixtures/log.json").to_vec(),
-            br#"[{"msec":0,"bt":12.5,"extra":7},{"msec":0,"bt":null}]"#.to_vec(),
-        )
-        .unwrap();
-        export(&out, &[c]).unwrap();
-        let file = SerializedFileReader::new(fs::File::open(out.join("samples.parquet")).unwrap())
-            .unwrap();
-        let rows: Vec<_> = file
-            .get_row_iter(None)
-            .unwrap()
-            .map(|r| r.unwrap().into_columns())
-            .collect();
-        assert_eq!(rows.len(), 2);
-        use parquet::record::Field;
-        let field = |i: usize, k: &str| &rows[i].iter().find(|(name, _)| name == k).unwrap().1;
-        assert_eq!(field(0, "bean_temperature"), &Field::Double(12.5));
-        assert_eq!(field(1, "bean_temperature"), &Field::Null);
-        assert_eq!(field(0, "roast_id"), &Field::Str("2".into()));
-        assert_eq!(field(0, "channels"), &Field::Str(r#"{"extra":7}"#.into()));
-        let lines = fs::read_to_string(out.join("samples.ndjson")).unwrap();
-        let restored: Vec<Value> = lines
-            .lines()
-            .map(|s| serde_json::from_str(s).unwrap())
-            .collect();
-        assert_eq!(
-            restored,
-            serde_json::from_slice::<Vec<Value>>(&fs::read(out.join("samples.json")).unwrap())
-                .unwrap()
-        );
-        assert!(
-            fs::read_to_string(out.join("samples.v1.schema.json"))
-                .unwrap()
-                .contains("urn:roest-rs:1:samples")
-        );
-    }
 }

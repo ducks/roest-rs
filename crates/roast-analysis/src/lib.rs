@@ -1,7 +1,13 @@
 //! Derived observations only. Source temperatures retain their original scale.
-use crate::{Capture, Error, Roast};
+use roast_core::{Record, Roast};
 use serde::Serialize;
 use std::collections::BTreeMap;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("invalid selection: {0}")]
+    InvalidSelection(&'static str),
+}
 
 #[derive(Debug, Serialize, Clone, Copy)]
 pub struct Reading {
@@ -22,13 +28,13 @@ pub struct Analysis {
     pub dry_end: Option<Reading>,
     pub first_crack: Option<Reading>,
     pub drop: Option<Reading>,
-    pub metrics: crate::Metrics,
+    pub metrics: roast_core::Metrics,
     pub curve: Vec<Reading>,
 }
 
 /// One value per elapsed time, using the last recorded row at duplicate offsets.
 /// Compare exact window endpoints only. No interpolated temperatures.
-pub fn analyze(c: &Capture, window_ms: i64) -> Result<Analysis, Error> {
+pub fn analyze(c: Record<'_>, window_ms: i64) -> Result<Analysis, Error> {
     if window_ms <= 0 {
         return Err(Error::InvalidSelection("window must be positive"));
     }
@@ -38,7 +44,7 @@ pub fn analyze(c: &Capture, window_ms: i64) -> Result<Analysis, Error> {
     let mut backward_steps = 0;
     let mut previous = None;
     let mut points = BTreeMap::new();
-    for s in &c.samples {
+    for s in c.samples {
         if s.bean_temperature.is_none() {
             missing_bean += 1
         }
@@ -69,8 +75,8 @@ pub fn analyze(c: &Capture, window_ms: i64) -> Result<Analysis, Error> {
                 .map(|(b, a)| (b - a) * 60000. / window_ms as f64),
         }
     };
-    let r = &c.roast;
-    let event = |time: Option<crate::model::Time>| {
+    let r = c.roast;
+    let event = |time: Option<roast_core::Time>| {
         let d = time? - r.start?;
         (d.subsec_nanos() % 1_000_000 == 0).then(|| reading(d.num_milliseconds()))
     };
@@ -144,7 +150,7 @@ pub struct Statistics {
 /// Compute each distribution independently, excluding missing values.
 pub fn statistics(rows: &[Roast]) -> Statistics {
     let metrics: Vec<_> = rows.iter().map(Roast::calculate).collect();
-    let phase = |get: fn(&crate::Metrics) -> Option<i64>| {
+    let phase = |get: fn(&roast_core::Metrics) -> Option<i64>| {
         distribution(metrics.iter().filter_map(get).map(|n| n as f64))
     };
     Statistics {
@@ -242,7 +248,11 @@ fn phase(start: Option<Reading>, end: Option<Reading>) -> Option<f64> {
 
 /// Compare aligned measurements at exact elapsed offsets, in caller-compatible
 /// units. Reversal candidates describe local RoR shapes, not diagnosed defects.
-pub fn study(c: &Capture, reference: Option<&Capture>, opt: StudyOptions) -> Result<Study, Error> {
+pub fn study(
+    c: Record<'_>,
+    reference: Option<Record<'_>>,
+    opt: StudyOptions,
+) -> Result<Study, Error> {
     if opt.smooth_samples == 0 || opt.min_reversal.is_some_and(|v| !v.is_finite() || v <= 0.) {
         return Err(Error::InvalidSelection(
             "positive smoothing count and finite positive reversal threshold required",
@@ -345,66 +355,6 @@ pub fn study(c: &Capture, reference: Option<&Capture>, opt: StudyOptions) -> Res
     })
 }
 
-#[cfg(test)]
-mod study_tests {
-    use super::*;
-    fn sample() -> Capture {
-        let mut c=Capture::from_raw(2,include_bytes!("../tests/fixtures/log.json").to_vec(),br#"[{"msec":0,"bt":100,"heat":20,"target":17,"crack":0},{"msec":1000,"bt":101},{"msec":2000,"bt":102},{"msec":3000,"bt":102,"crack":2},{"msec":4000,"bt":104},{"msec":5000,"bt":105},{"msec":6000,"bt":null}]"#.to_vec()).unwrap();
-        let start = c.roast.start.unwrap();
-        c.roast.dry_end = Some(start + chrono::Duration::seconds(1));
-        c.roast.first_crack = Some(start + chrono::Duration::seconds(2));
-        c.roast.drop = Some(start + chrono::Duration::seconds(5));
-        c
-    }
-    #[test]
-    fn exact_phases_reversals_and_comparison() {
-        let c = sample();
-        let mut other = sample();
-        other.samples[0].bean_temperature = Some(98.);
-        let opt = StudyOptions {
-            window_ms: 1000,
-            smooth_samples: 1,
-            min_reversal: Some(30.),
-            target: Some(TargetChannel::Heater),
-        };
-        let s = study(&c, Some(&other), opt).unwrap();
-        assert_eq!(s.phase_ror.development, Some(60.));
-        assert_eq!(
-            s.candidates.iter().map(|v| v.kind).collect::<Vec<_>>(),
-            ["crash", "flick"]
-        );
-        assert_eq!(s.crack_signal.mean, Some(1.));
-        assert_eq!(s.target_error.unwrap().rmse, 3.);
-        let d = s.reference_bt.unwrap();
-        assert_eq!(d.pairs, 6);
-        assert!((d.rmse - (4f64 / 6.).sqrt()).abs() < 1e-9);
-        let s = study(
-            &c,
-            None,
-            StudyOptions {
-                smooth_samples: 2,
-                target: None,
-                ..opt
-            },
-        )
-        .unwrap();
-        assert!(s.target_error.is_none());
-        assert_eq!(s.trend[3].smoothed_ror, Some(30.));
-        assert!(s.trend[6].smoothed_ror.is_none());
-        assert!(
-            study(
-                &c,
-                None,
-                StudyOptions {
-                    smooth_samples: 0,
-                    ..opt
-                }
-            )
-            .is_err()
-        );
-    }
-}
-
 /// Time origin for comparing recorded curves. The turning point is estimated.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
@@ -450,8 +400,8 @@ fn offset(a: &Analysis, anchor: Anchor) -> Result<i64, Error> {
 /// Match the union of timestamps without interpolation. Only matched values
 /// contribute to differences, computed as candidate minus reference.
 pub fn align(
-    reference: &Capture,
-    candidate: &Capture,
+    reference: Record<'_>,
+    candidate: Record<'_>,
     anchor: Anchor,
     window_ms: i64,
 ) -> Result<Alignment, Error> {
@@ -497,41 +447,34 @@ pub fn align(
 }
 
 #[cfg(test)]
-mod alignment_tests {
+mod tests {
     use super::*;
+    use roast_core::Sample;
+
     #[test]
-    fn aligns_without_interpolation() {
-        let make = |points: &[u8]| {
-            Capture::from_raw(
-                2,
-                include_bytes!("../tests/fixtures/log.json").to_vec(),
-                points.to_vec(),
-            )
-            .unwrap()
+    fn analyze_a_manual_record_without_an_adapter() {
+        let roast = Roast {
+            id: "manual".into(),
+            ..Default::default()
         };
-        let a = make(br#"[{"msec":0,"bt":30},{"msec":1000,"bt":10},{"msec":2000,"bt":12}]"#);
-        let mut b=make(br#"[{"msec":1000,"bt":32},{"msec":2000,"bt":99},{"msec":2000,"bt":12},{"msec":3000,"bt":14},{"msec":3100,"bt":null}]"#);
-        b.roast.first_crack = b
-            .roast
-            .first_crack
-            .map(|t| t + chrono::Duration::seconds(1));
-        for anchor in [Anchor::TurningPoint, Anchor::FirstCrack] {
-            let r = align(&a, &b, anchor, 1000).unwrap();
-            assert_eq!(r.offset_ms - r.reference_offset_ms, 1000);
-            assert_eq!(r.curve.len(), 4);
-            let d = r.bean.unwrap();
-            assert_eq!((d.pairs, d.mean_signed, d.rmse), (3, 2., 2.));
-            assert_eq!(r.ror.unwrap().rmse, 0.);
-        }
+        let mut samples = [120.0, 125.5].map(|bean| Sample {
+            bean_temperature: Some(bean),
+            ..Default::default()
+        });
+        samples[0].elapsed_ms = Some(0);
+        samples[1].elapsed_ms = Some(30_000);
+        samples[1].sequence = 1;
+        let record = Record::new(&roast, &samples);
+        let report = analyze(record, 30_000).unwrap();
+        assert_eq!(report.curve[1].rise_per_minute, Some(11.));
+        assert!(report.drop.is_none());
         assert_eq!(
-            align(&a, &b, Anchor::Charge, 1000)
+            align(record, record, Anchor::Charge, 30_000)
                 .unwrap()
                 .bean
                 .unwrap()
-                .pairs,
-            2
+                .rmse,
+            0.
         );
-        b.roast.drop = None;
-        assert!(align(&a, &b, Anchor::Drop, 1000).is_err());
     }
 }

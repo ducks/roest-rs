@@ -4,6 +4,28 @@ Read ROEST Connect roasts into a portable dataset. The Rust crate is
 roest_rs and the Linux CLI is roest. Roast data access is read-only. The optional CLI Connect login makes a single
 POST to obtain an access token. Bearer login requires no password exchange.
 
+## Workspace
+
+| Package | Purpose |
+| --- | --- |
+| roast-core | Metadata, measurements, derived metrics and borrowed records |
+| roast-analysis | Rate of rise, phase statistics, curve alignment and comparison |
+| roast-formats | Artisan import and export, NDJSON, Parquet and row schemas |
+| roest-client | ROEST API, source responses, normalization and optional SQLite |
+| roest-cli | CLI command handling and credential storage in crates/roast-cli |
+| roest-rs | Existing library entry point and roest executable at the root |
+
+The first three packages work without a ROEST account, HTTP client, async
+runtime or database. Capture::record and artisan::Imported::record return
+the same borrowed roast_core::Record view. Other adapters can construct
+Record::new from a Roast and a slice of Sample. Raw files stay with the
+source adapter. The root package keeps the existing feature switches.
+
+Run a self-contained example or pass an Artisan profile after --.
+
+    cargo run --locked -p roast-formats --example artisan-analysis
+    cargo run --locked -p roast-formats --example artisan-analysis -- roast.alog
+
 ## Install
 
     cargo install roest-rs --locked
@@ -32,7 +54,7 @@ For the library alone, disable default features.
 
 ```toml
 [dependencies]
-roest-rs = { version = "20261219.0.0", default-features = false }
+roest-rs = { version = "20261220.0.0", default-features = false }
 ```
 
 The default cli feature enables the executable and sqlite. Enable only
@@ -240,8 +262,9 @@ export from its raw/ directory without credentials or network access.
   summaries. Live export/sync saves it under data/listings/ by SHA-256.
   An initial manual capture can also be replayed from data/raw/page-1.json
   with detail and points files alongside. Additional pages use page-N.json.
-* src/model.rs defines neutral Roast, Metrics and Sample. src/adapter.rs maps
-  wire types. src/api.rs returns typed values plus response bytes. src/dataset.rs
+* crates/roast-core/src/model.rs defines Roast, Metrics and Sample. In
+  crates/roest-client/src, adapter.rs maps wire types, api.rs returns typed
+  values and response bytes, and dataset.rs
   handles replay, export and SQLite. Other roaster integrations can populate
   model types independently. Preserve opaque event, profile, coffee and channel
   objects for future interpretation.
@@ -448,7 +471,8 @@ In the source checkout only, maintainers with the private capture can run
 
 CI uses stable Rust on Ubuntu and make release-check. The local release gate
 checks tests, optimized binaries, notes, package contents and Cargo package
-verification. Set YYYYMMDD.0.PATCH in Cargo.toml, update Cargo.lock deliberately
+verification. Set YYYYMMDD.0.PATCH in the workspace package and local dependency entries
+in Cargo.toml, update Cargo.lock deliberately
 and add truthful CHANGELOG.md notes. make release creates local archives and
 checksums under dist/ and records Git state. Review dirty or unborn builds as
 previews only. Require a clean reviewed revision for distribution and

@@ -30,27 +30,4 @@
 //!
 //! Disable default features to omit the CLI and SQLite. The optional
 //! `sqlite` feature provides a local cache without requiring the CLI.
-pub mod adapter;
-#[cfg(feature = "analysis")]
-pub mod analysis;
-pub mod api;
-#[cfg(feature = "artisan")]
-pub mod artisan;
-pub mod dataset;
-mod error;
-#[cfg(feature = "formats")]
-pub mod formats;
-pub mod model;
-pub mod observations;
-pub mod profile;
-pub use profile::ProfileSnapshot;
-mod query;
-pub mod resources;
-pub use api::{Api, Response};
-pub use dataset::Capture;
-pub use error::Error;
-pub use model::{Metrics, Roast, Sample};
-pub use query::{RoastQuery, SelectedPage, Selection};
-pub mod schema;
-pub mod sensors;
-pub use sensors::{Sensor, SensorConfig};
+pub use roest_client::*;
