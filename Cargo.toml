@@ -13,6 +13,7 @@ roast-core = { path = "crates/roast-core", version = "20261220.0.0", default-fea
 roast-analysis = { path = "crates/roast-analysis", version = "20261220.0.0", default-features = false }
 roast-formats = { path = "crates/roast-formats", version = "20261220.0.0", default-features = false }
 roast-store = { path = "crates/roast-store", version = "20261220.0.0", default-features = false }
+roast-plot = { path = "crates/roast-plot", version = "20261220.0.0", default-features = false }
 roest-client = { path = "crates/roest-client", version = "20261220.0.0", default-features = false }
 roest-cli = { path = "crates/roast-cli", version = "20261220.0.0", default-features = false }
 parquet = { version = "58", default-features = false }

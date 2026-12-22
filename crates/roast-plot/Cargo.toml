@@ -1,0 +1,14 @@
+[package]
+name = "roast-plot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = ["crates-io"]
+description = "Offline SVG comparison plots for roast telemetry"
+include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+
+[dependencies]
+roast-core.workspace = true
+anyhow.workspace = true
