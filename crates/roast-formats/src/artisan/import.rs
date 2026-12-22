@@ -217,6 +217,50 @@ impl Imported {
     }
 }
 
+impl roast_core::source::ImportedRecord for Imported {
+    fn record(&self) -> roast_core::Record<'_> {
+        self.record()
+    }
+    fn originals(&self) -> impl Iterator<Item = (&str, &[u8])> {
+        std::iter::once(("original.alog", self.original.as_slice()))
+    }
+}
+
+/// Explicit local files only. IDs are checked again when a file is read.
+pub struct Profiles(pub Vec<std::path::PathBuf>);
+impl roast_core::source::Source for Profiles {
+    type Query = ();
+    type Item = Imported;
+    type Error = anyhow::Error;
+    fn namespace(&self) -> &str {
+        "artisan"
+    }
+    async fn discover(&self, _: &()) -> Result<roast_core::source::Discovery> {
+        let mut roasts = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for path in &self.0 {
+            let r = Imported::from_alog(fs::read(path)?)?.roast;
+            if seen.insert(r.id.clone()) {
+                roasts.push(r)
+            }
+        }
+        Ok(roast_core::source::Discovery {
+            roasts,
+            truncated: false,
+            original_pages: vec![],
+        })
+    }
+    async fn import(&self, id: &str) -> Result<Imported> {
+        for path in &self.0 {
+            let bytes = fs::read(path)?;
+            if format!("artisan-{:x}", Sha256::digest(&bytes)) == id {
+                return Imported::from_alog(bytes);
+            }
+        }
+        bail!("selected Artisan profile missing or modified")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

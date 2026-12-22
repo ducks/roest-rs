@@ -158,7 +158,6 @@ pub fn convert(record: Record<'_>, mode: Scale) -> Result<Conversion> {
 }
 
 mod import;
-pub use import::Imported;
 
 impl From<Scale> for roast_core::units::Unit {
     fn from(scale: Scale) -> Self {
@@ -181,3 +180,4 @@ impl Imported {
         )
     }
 }
+pub use import::{Imported, Profiles};

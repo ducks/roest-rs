@@ -2,6 +2,7 @@
 pub mod model;
 pub mod profile;
 pub mod sensors;
+pub mod source;
 pub mod units;
 pub use model::{Metrics, Roast, Sample, Time};
 pub use profile::ProfileSnapshot;

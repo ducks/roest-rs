@@ -16,6 +16,7 @@ pub mod profile;
 pub use profile::ProfileSnapshot;
 mod query;
 pub mod resources;
+pub mod source;
 pub use api::{Api, Response};
 pub use dataset::Capture;
 pub use error::Error;
