@@ -1,6 +1,7 @@
 //! ROEST adapter, asynchronous API client, replay and local storage.
 pub use roast_core::{Record, model};
 pub mod adapter;
+pub use roast_core::events;
 #[cfg(feature = "analysis")]
 pub mod analysis;
 pub mod api;

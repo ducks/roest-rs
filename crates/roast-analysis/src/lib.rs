@@ -478,3 +478,44 @@ mod tests {
         );
     }
 }
+
+/// Include the estimated turning point only when no explicit marker exists.
+pub fn markers(record: Record<'_>) -> Result<Vec<roast_core::events::Marker>, Error> {
+    use roast_core::events::{Kind, Marker, Provenance};
+    let mut markers = record.roast.markers();
+    if !markers.iter().any(|m| m.kind == Kind::TurningPoint)
+        && let Some(tp) = analyze(record, 30_000)?.estimated_turning_point
+    {
+        markers.push(Marker {
+            kind: Kind::TurningPoint,
+            elapsed_ms: tp.elapsed_ms,
+            provenance: Provenance::Inferred,
+            source: "local BT minimum".into(),
+        });
+        markers.sort_by_key(|m| m.elapsed_ms);
+    }
+    Ok(markers)
+}
+#[cfg(test)]
+mod marker_tests {
+    use super::*;
+    #[test]
+    fn prefer_explicit_turning_point() {
+        let mut roast = Roast::default();
+        let samples = [(0, 120.), (1, 115.), (2, 121.)].map(|(t, v)| roast_core::Sample {
+            elapsed_ms: Some(t),
+            bean_temperature: Some(v),
+            ..Default::default()
+        });
+        let view = Record::new(&roast, &samples);
+        let mut marker = markers(view).unwrap().remove(0);
+        assert_eq!(marker.provenance, roast_core::events::Provenance::Inferred);
+        marker.provenance = roast_core::events::Provenance::Manual;
+        marker.elapsed_ms = 2;
+        roast.events = serde_json::json!([marker]);
+        assert_eq!(
+            markers(Record::new(&roast, &samples)).unwrap(),
+            vec![marker]
+        );
+    }
+}

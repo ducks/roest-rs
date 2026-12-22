@@ -1,4 +1,5 @@
 //! Neutral coffee roasting records and borrowed telemetry, independent of I/O.
+pub mod events;
 pub mod model;
 pub mod profile;
 pub mod sensors;

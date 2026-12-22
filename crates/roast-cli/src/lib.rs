@@ -136,6 +136,10 @@ enum Command {
     Metadata {
         id: u64,
     },
+    /// Show named roast markers and their provenance
+    Markers {
+        id: u64,
+    },
     /// Show logged event codes alongside coincident timestamps
     Timeline {
         id: u64,
@@ -676,6 +680,29 @@ pub async fn run() -> Result<()> {
                                 .map(|v| v.map_or("?".into(), |b| b.to_string()))
                                 .collect::<Vec<_>>()
                                 .join(", ")
+                        );
+                    }
+                },
+            )
+        }
+        Command::Markers { id } => {
+            let c = read_capture(&cli, api, *id).await?;
+            #[cfg(feature = "analysis")]
+            let markers = roast_analysis::markers(c.record())?;
+            #[cfg(not(feature = "analysis"))]
+            let markers = c.roast.markers();
+            output(
+                fmt,
+                markers.iter().map(|m| json!(m)).collect(),
+                false,
+                || {
+                    for m in markers {
+                        println!(
+                            "{:>9} s  {:<18} {:?} ({})",
+                            seconds(Some(m.elapsed_ms)),
+                            m.kind.label(),
+                            m.provenance,
+                            m.source
                         );
                     }
                 },

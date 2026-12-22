@@ -4,6 +4,7 @@ roast-core/Cargo.toml.orig
 roast-core/LICENSE-APACHE
 roast-core/LICENSE-MIT
 roast-core/README.md
+roast-core/src/events.rs
 roast-core/src/lib.rs
 roast-core/src/model.rs
 roast-core/src/profile.rs
