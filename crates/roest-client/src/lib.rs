@@ -22,5 +22,6 @@ pub use error::Error;
 pub use model::{Metrics, Roast, Sample};
 pub use query::{RoastQuery, SelectedPage, Selection};
 pub mod schema;
+pub use roast_core::units;
 pub mod sensors;
 pub use sensors::{Sensor, SensorConfig};
