@@ -168,6 +168,38 @@ fn source_channel_evidence_is_local() {
     assert!(channels.iter().all(|r| r.field != "airflow"));
     assert_eq!(c.points, raw);
 }
+#[cfg(feature = "cli")]
+#[test]
+fn offline_resample() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_roest"))
+            .env_clear()
+            .current_dir(tmp.path())
+            .args(["--raw", ".", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    fs::write(
+        tmp.path().join("2.json"),
+        include_bytes!("fixtures/log.json"),
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("2-points.json"),
+        include_bytes!("fixtures/points.json"),
+    )
+    .unwrap();
+    let out = run(&["resample", "2", "--step-ms", "500"]);
+    assert!(out.status.success());
+    let points: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(points.len(), 5);
+    assert_eq!(points[1]["origin"], "interpolated");
+    assert_eq!(points[2]["origin"], "recorded");
+    assert!(!run(&["resample", "2", "--step-ms", "0"]).status.success());
+}
+
 #[test]
 fn timeline_does_not_assign_global_codes() {
     use roest_rs::{Capture, observations::catalog};

@@ -13,6 +13,7 @@ POST to obtain an access token. Bearer login requires no password exchange.
 | roast-formats | Artisan import and export, NDJSON, Parquet and row schemas |
 | roast-plot | Standalone SVG overlays, phase timings and event markers |
 | roast-store | Local SQLite journals with namespaced IDs and revision history |
+| roast-resample | Regular sampling and smoothing |
 | roest-client | ROEST API, source responses, normalization and optional SQLite |
 | roest-cli | CLI command handling and credential storage in crates/roast-cli |
 | roest-rs | Existing library entry point and roest executable at the root |
@@ -679,3 +680,15 @@ Available channels include bt, et, drum, inlet, target, power, rpm, fan,
 airflow, pressure, ror, crack and arbitrary numeric keys via raw:KEY.
 Missing values break the trace. Compare records with compatible units.
 Annotations refer to the first roast. Existing files are never replaced.
+
+## Regular sampling and smoothing
+
+    roest resample 2 --channel bt --step-ms 500 --max-gap-ms 2000 --smooth 3 --format csv
+
+resample sorts timed rows, keeps the last duplicate and starts the grid
+at the earliest timed row. No extrapolation. Linear interpolation requires
+adjacent finite readings at most max-gap-ms apart. Nulls break a segment.
+The separate mean uses a full trailing window of --smooth grid points in
+one segment. Each value is marked recorded, interpolated or missing.
+Use plot aliases or raw:KEY. Data stays in source units. Choose continuous
+channels for interpolation. The grid is limited to one million points.

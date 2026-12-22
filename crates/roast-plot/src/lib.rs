@@ -16,25 +16,7 @@ fn label(s: &str) -> String {
     .replace('>', "&gt;")
 }
 fn value(s: &Sample, name: &str) -> Option<f64> {
-    match name {
-        "bt" => s.bean_temperature,
-        "et" => s.environmental_temperature,
-        "drum" => s.drum_temperature,
-        "inlet" => s.inlet_temperature,
-        "target" => s.target_temperature,
-        "power" => s.heater_power,
-        "rpm" => s.drum_rpm,
-        "fan" => s.fan,
-        "airflow" => s.airflow,
-        "pressure" => s.air_pressure,
-        "ror" => s.bean_rise_per_minute,
-        "crack" => s.crack.as_f64(),
-        _ => s
-            .channels
-            .get(name.strip_prefix("raw:").unwrap_or(name))?
-            .as_f64(),
-    }
-    .filter(|v| v.is_finite())
+    s.numeric(name)
 }
 const INKS: [&str; 10] = [
     "#983416", "#146269", "#534397", "#ac6a01", "#175399", "#53752c", "#a23367", "#423a31",

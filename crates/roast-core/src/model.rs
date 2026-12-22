@@ -101,3 +101,28 @@ pub struct Sample {
     pub bean_rise_per_minute: Option<f64>,
     pub channels: BTreeMap<String, Value>,
 }
+
+impl Sample {
+    /// Finite numeric value in source units. Prefix raw fields with raw: to bypass aliases.
+    pub fn numeric(&self, name: &str) -> Option<f64> {
+        match name {
+            "bt" => self.bean_temperature,
+            "et" => self.environmental_temperature,
+            "drum" => self.drum_temperature,
+            "inlet" => self.inlet_temperature,
+            "target" => self.target_temperature,
+            "power" => self.heater_power,
+            "rpm" => self.drum_rpm,
+            "fan" => self.fan,
+            "airflow" => self.airflow,
+            "pressure" => self.air_pressure,
+            "ror" => self.bean_rise_per_minute,
+            "crack" => self.crack.as_f64(),
+            _ => self
+                .channels
+                .get(name.strip_prefix("raw:").unwrap_or(name))?
+                .as_f64(),
+        }
+        .filter(|v| v.is_finite())
+    }
+}
