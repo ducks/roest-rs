@@ -251,6 +251,37 @@ fn timeline_does_not_assign_global_codes() {
     other.profile_id = Some("9".into());
     assert_eq!(catalog(&[c.roast, other]).len(), 2);
 }
+#[cfg(feature = "cli")]
+#[test]
+fn offline_repeatability() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_roest"))
+            .env_clear()
+            .current_dir(tmp.path())
+            .args(["--raw", ".", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for id in [5, 6] {
+        let mut log: Value = serde_json::from_str(include_str!("fixtures/log.json")).unwrap();
+        log["id"] = id.into();
+        log["profile"] = "profile/1/".into();
+        fs::write(tmp.path().join(format!("{id}.json")), log.to_string()).unwrap();
+        fs::write(tmp.path().join(format!("{id}-points.json")),br#"[{"msec":0,"bt":3},{"msec":90000,"bt":2},{"msec":180000,"bt":6},{"msec":300000,"bt":7}]"#).unwrap();
+    }
+    let out = run(&["repeatability", "5", "6", "--by", "drop"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let groups: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(groups[0]["rms_sd"], 0.);
+    assert_eq!(groups[0]["curve"].as_array().unwrap().len(), 4);
+    assert!(!run(&["repeatability", "5", "5"]).status.success());
+}
 
 #[test]
 fn sensor_config_is_available_before_telemetry() {

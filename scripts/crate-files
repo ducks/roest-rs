@@ -58,6 +58,13 @@ roast-resample/LICENSE-APACHE
 roast-resample/LICENSE-MIT
 roast-resample/README.md
 roast-resample/src/lib.rs
+roast-repeatability/Cargo.lock
+roast-repeatability/Cargo.toml
+roast-repeatability/Cargo.toml.orig
+roast-repeatability/LICENSE-APACHE
+roast-repeatability/LICENSE-MIT
+roast-repeatability/README.md
+roast-repeatability/src/lib.rs
 roest-client/Cargo.lock
 roest-client/Cargo.toml
 roest-client/Cargo.toml.orig

@@ -93,6 +93,13 @@ enum Command {
     #[cfg(feature = "analysis")]
     /// Summarize duration and development variability
     Stats(Filter),
+    /// Compare exact bean readings grouped by machine and profile
+    Repeatability {
+        #[arg(required=true,num_args=2..)]
+        ids: Vec<u64>,
+        #[arg(long,default_value="start",value_parser=["start","first-crack","drop"])]
+        by: String,
+    },
     /// Manage local ROEST Connect credentials
     #[command(subcommand)]
     Auth(auth::Auth),
@@ -581,6 +588,42 @@ pub async fn run() -> Result<()> {
             )
         }
 
+        Command::Repeatability { ids, by } => {
+            ensure!(
+                ids.iter().collect::<BTreeSet<_>>().len() == ids.len(),
+                "select each roast once"
+            );
+            let mut captures = Vec::new();
+            for id in ids {
+                captures.push(read_capture(&cli, api, *id).await?);
+            }
+            let records: Vec<_> = captures.iter().map(Capture::record).collect();
+            use roast_repeatability::Anchor;
+            let anchor = match by.as_str() {
+                "first-crack" => Anchor::FirstCrack,
+                "drop" => Anchor::Drop,
+                _ => Anchor::Start,
+            };
+            let groups = roast_repeatability::compare(&records, anchor)?;
+            output(
+                fmt,
+                groups.iter().map(|g| json!(g)).collect(),
+                false,
+                || {
+                    for g in groups {
+                        println!(
+                            "Machine {}  profile {}  {} roasts  {} shared points  RMS population SD {}  snapshot changes {}",
+                            g.machine,
+                            g.profile,
+                            g.ids.len(),
+                            g.curve.len(),
+                            g.rms_sd.map_or("—".into(), |v| format!("{v:.3}")),
+                            g.snapshot_changed
+                        );
+                    }
+                },
+            )
+        }
         Command::Auth(action) => {
             ensure!(cli.raw.is_none(), "--raw cannot be combined with auth");
             auth::run(action, fmt).await
