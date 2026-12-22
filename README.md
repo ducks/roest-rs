@@ -13,6 +13,7 @@ POST to obtain an access token. Bearer login requires no password exchange.
 | roast-formats | Artisan import and export, NDJSON, Parquet and row schemas |
 | roast-plot | Standalone SVG overlays, phase timings and event markers |
 | roast-store | Local SQLite journals with namespaced IDs and revision history |
+| roast-repeatability | Within-profile repeatability |
 | roest-client | ROEST API, source responses, normalization and optional SQLite |
 | roest-cli | CLI command handling and credential storage in crates/roast-cli |
 | roest-rs | Existing library entry point and roest executable at the root |
@@ -679,3 +680,20 @@ Available channels include bt, et, drum, inlet, target, power, rpm, fan,
 airflow, pressure, ror, crack and arbitrary numeric keys via raw:KEY.
 Missing values break the trace. Compare records with compatible units.
 Annotations refer to the first roast. Existing files are never replaced.
+
+## Within-profile repeatability
+
+    roest repeatability 2 3 4 --by first-crack --format json
+
+compare groups explicit IDs by machine and profile ID. Both are required.
+The snapshot_changed flag warns when embedded profile data differs.
+Select comparable source units and coffee lots. This measures variation
+within the selection without attributing it to a particular cause.
+
+Choose start, first-crack or drop. A missing requested marker is an error.
+Only finite bean readings at identical offsets across the whole group
+contribute. The last duplicate wins. No interpolation. The summary reports
+the root mean square of per-offset population standard deviations in
+source units. Singletons and disjoint curves have no spread estimate.
+JSON includes each roast's RMS deviation from the group mean, pointwise
+ranges and phase statistics.
