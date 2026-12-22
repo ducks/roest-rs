@@ -17,6 +17,7 @@ roast-plot = { path = "crates/roast-plot", version = "20261220.0.0", default-fea
 roast-quality = { path = "crates/roast-quality", version = "20261220.0.0", default-features = false }
 roast-resample = { path = "crates/roast-resample", version = "20261220.0.0", default-features = false }
 roast-repeatability = { path = "crates/roast-repeatability", version = "20261220.0.0", default-features = false }
+roast-fingerprints = { path = "crates/roast-fingerprints", version = "20261220.0.0", default-features = false }
 roest-client = { path = "crates/roest-client", version = "20261220.0.0", default-features = false }
 roest-cli = { path = "crates/roast-cli", version = "20261220.0.0", default-features = false }
 parquet = { version = "58", default-features = false }

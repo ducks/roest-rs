@@ -65,6 +65,13 @@ roast-repeatability/LICENSE-APACHE
 roast-repeatability/LICENSE-MIT
 roast-repeatability/README.md
 roast-repeatability/src/lib.rs
+roast-fingerprints/Cargo.lock
+roast-fingerprints/Cargo.toml
+roast-fingerprints/Cargo.toml.orig
+roast-fingerprints/LICENSE-APACHE
+roast-fingerprints/LICENSE-MIT
+roast-fingerprints/README.md
+roast-fingerprints/src/lib.rs
 roest-client/Cargo.lock
 roest-client/Cargo.toml
 roest-client/Cargo.toml.orig

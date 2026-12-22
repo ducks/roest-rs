@@ -1314,6 +1314,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roast-fingerprints"
+version = "20261220.0.0"
+dependencies = [
+ "anyhow",
+ "roast-core",
+ "serde",
+]
+
+[[package]]
 name = "roast-formats"
 version = "20261220.0.0"
 dependencies = [
@@ -1387,6 +1396,7 @@ dependencies = [
  "futures-util",
  "reqwest",
  "roast-analysis",
+ "roast-fingerprints",
  "roast-plot",
  "roast-quality",
  "roast-repeatability",

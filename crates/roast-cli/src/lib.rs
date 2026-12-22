@@ -166,6 +166,13 @@ enum Command {
     Metadata {
         id: u64,
     },
+    /// Rank selected candidates by bean curve shape relative to the first ID
+    Similar {
+        #[arg(required=true,num_args=2..)]
+        ids: Vec<u64>,
+        #[arg(long, default_value_t = 32)]
+        bins: usize,
+    },
     /// Show named roast markers and their provenance
     Markers {
         id: u64,
@@ -810,6 +817,31 @@ pub async fn run() -> Result<()> {
                                 .map(|v| v.map_or("?".into(), |b| b.to_string()))
                                 .collect::<Vec<_>>()
                                 .join(", ")
+                        );
+                    }
+                },
+            )
+        }
+        Command::Similar { ids, bins } => {
+            ensure!(
+                ids.iter().collect::<BTreeSet<_>>().len() == ids.len(),
+                "select each roast once"
+            );
+            let mut captures = Vec::new();
+            for id in ids {
+                captures.push(read_capture(&cli, api, *id).await?);
+            }
+            let records: Vec<_> = captures.iter().map(Capture::record).collect();
+            let matches = roast_fingerprints::rank(records[0], &records[1..], *bins)?;
+            output(
+                fmt,
+                matches.iter().map(|m| json!(m)).collect(),
+                false,
+                || {
+                    for m in matches {
+                        println!(
+                            "{}  shape distance {:.5}  duration change {:+} ms",
+                            m.id, m.distance, m.duration_delta_ms
                         );
                     }
                 },
