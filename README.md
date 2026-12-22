@@ -11,11 +11,13 @@ POST to obtain an access token. Bearer login requires no password exchange.
 | roast-core | Metadata, measurements, derived metrics and borrowed records |
 | roast-analysis | Rate of rise, phase statistics, curve alignment and comparison |
 | roast-formats | Artisan import and export, NDJSON, Parquet and row schemas |
+| roast-plot | Standalone SVG overlays, phase timings and event markers |
+| roast-store | Local SQLite journals with namespaced IDs and revision history |
 | roest-client | ROEST API, source responses, normalization and optional SQLite |
 | roest-cli | CLI command handling and credential storage in crates/roast-cli |
 | roest-rs | Existing library entry point and roest executable at the root |
 
-The first three packages work without a ROEST account, HTTP client, async
+The first four packages work without a ROEST account, HTTP client, async
 runtime or database. Capture::record and artisan::Imported::record return
 the same borrowed roast_core::Record view. Other adapters can construct
 Record::new from a Roast and a slice of Sample. Raw files stay with the
@@ -671,7 +673,7 @@ https://github.com/artisan-roaster-scope/artisan/blob/47c7b78e6abea1ac87bd044c23
 
 ### Offline plots
 
-`roest --raw raw plot 4387831 --channels bt,et,power --out roast.svg`
+`roest --raw raw plot 2 --channels bt,et,power --out roast.svg`
 creates a private standalone SVG. Pass multiple IDs to overlay elapsed time.
 Available channels include bt, et, drum, inlet, target, power, rpm, fan,
 airflow, pressure, ror, crack and arbitrary numeric keys via raw:KEY.

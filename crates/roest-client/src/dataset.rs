@@ -82,6 +82,10 @@ impl Capture {
 pub struct Store(roast_store::Store);
 #[cfg(feature = "sqlite")]
 impl Store {
+    /// Access other source namespaces alongside the legacy numeric ROEST cache.
+    pub fn journal_mut(&mut self) -> &mut roast_store::Store {
+        &mut self.0
+    }
     pub fn open(path: &Path) -> Result<Self> {
         Ok(Self(roast_store::Store::open(path)?))
     }

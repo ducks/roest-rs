@@ -15,3 +15,8 @@ selected summaries to source::sync and a Destination. The same interface
 works with roast_formats::artisan::Profiles and an explicit list of files.
 The destination receives a source namespace, a borrowed record and original
 files. Keep original pages private because they can contain unrelated logs.
+
+With sqlite enabled, pass a mutable dataset::Store to source::sync to
+share the CLI cache. Other adapters use separate namespaces in that file.
+Use Store::journal_mut to read those entries. A plain roast_store::Store
+uses namespaced keys for every adapter including ROEST.

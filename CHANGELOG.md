@@ -2,6 +2,10 @@
 
 ## 20261220.0.0
 
+Expand the workspace with roast-store and roast-plot. Sync explicitly selected
+records from live or saved ROEST data and local Artisan profiles. Preserve
+source documents, declare units and distinguish recorded and inferred events.
+
 Split the project into a Cargo workspace. Use roast-core, roast-analysis and
 roast-formats independently of the ROEST API. Capture::record and
 Imported::record borrow the same model for analysis without copying samples.
