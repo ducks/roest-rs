@@ -1299,6 +1299,7 @@ dependencies = [
  "clap",
  "roast-core",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 

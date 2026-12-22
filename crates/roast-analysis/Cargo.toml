@@ -17,3 +17,6 @@ roast-core.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 clap = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true

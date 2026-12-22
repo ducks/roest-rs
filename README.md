@@ -343,6 +343,16 @@ An empty array provides no evidence about its children. Compare like responses
 from similar machines. Optional sensors and integer versus decimal encodings
 can change the observed shape. Reports include field names, never scalar values.
 
+## Event provenance
+
+    roest markers 2 --format json
+
+Roast::markers returns recorded, manual and inferred markers in elapsed order.
+The analysis feature adds an estimated turning point if none was recorded.
+A recording start alone supplies an inferred charge. Yellowing and dry end
+remain distinct. The two first crack fields are both shown when they disagree.
+Use timeline for original numeric codes. Their meaning is never inferred.
+
 ## Sensor configuration from a log
 
 Both listing entries and individual log responses expose sensor_config().
