@@ -13,6 +13,7 @@ POST to obtain an access token. Bearer login requires no password exchange.
 | roast-formats | Artisan import and export, NDJSON, Parquet and row schemas |
 | roast-plot | Standalone SVG overlays, phase timings and event markers |
 | roast-store | Local SQLite journals with namespaced IDs and revision history |
+| roast-quality | Telemetry quality checks |
 | roest-client | ROEST API, source responses, normalization and optional SQLite |
 | roest-cli | CLI command handling and credential storage in crates/roast-cli |
 | roest-rs | Existing library entry point and roest executable at the root |
@@ -679,3 +680,15 @@ Available channels include bt, et, drum, inlet, target, power, rpm, fan,
 airflow, pressure, ror, crack and arbitrary numeric keys via raw:KEY.
 Missing values break the trace. Compare records with compatible units.
 Annotations refer to the first roast. Existing files are never replaced.
+
+## Telemetry quality checks
+
+    roest telemetry-quality 2 --channel bt --gap-ms 2000 --spike 8
+
+inspect checks one channel in source order. Use plot aliases or raw:KEY.
+Rows are zero based. Missing readings, missing times, repeated timestamps,
+backward steps and gaps longer than the threshold are flagged individually.
+Optional --min and --max are inclusive source-unit limits. A spike is an
+isolated reversal at least --spike away from both neighbors. Breaks and
+missing values interrupt that test. Findings are candidates for review.
+Use --format json or csv for the full list.

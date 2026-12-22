@@ -91,6 +91,35 @@ fn offline_export_and_incremental_sync() {
         );
     }
 }
+#[cfg(feature = "cli")]
+#[test]
+fn offline_quality() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_roest"))
+            .env_clear()
+            .current_dir(tmp.path())
+            .args(["--raw", ".", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    fs::write(
+        tmp.path().join("2.json"),
+        include_bytes!("fixtures/log.json"),
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("2-points.json"),
+        include_bytes!("fixtures/points.json"),
+    )
+    .unwrap();
+    let report = run(&["telemetry-quality", "2"]);
+    assert!(report.status.success());
+    let issues: Vec<Value> = serde_json::from_slice(&report.stdout).unwrap();
+    assert_eq!(issues.len(), 3);
+    assert!(issues.iter().all(|i| i["issue"] == "duplicate_time"));
+}
 
 #[test]
 fn memory_replay_and_typed_errors() {
