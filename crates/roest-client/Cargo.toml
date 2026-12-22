@@ -13,7 +13,7 @@ include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT", "tests/fixtur
 analysis = ["dep:roast-analysis"]
 artisan = ["dep:roast-formats", "roast-formats/artisan"]
 formats = ["dep:roast-formats", "roast-formats/tables"]
-sqlite = ["dep:rusqlite"]
+sqlite = ["dep:roast-store"]
 
 [dependencies]
 roast-core.workspace = true
@@ -24,7 +24,7 @@ chrono.workspace = true
 csv.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
-rusqlite = { workspace = true, optional = true }
+roast-store = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

@@ -1330,6 +1330,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "roast-store"
+version = "20261220.0.0"
+dependencies = [
+ "anyhow",
+ "roast-core",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "roest-cli"
 version = "20261220.0.0"
 dependencies = [
@@ -1363,7 +1375,7 @@ dependencies = [
  "roast-analysis",
  "roast-core",
  "roast-formats",
- "rusqlite",
+ "roast-store",
  "serde",
  "serde_json",
  "sha2",
