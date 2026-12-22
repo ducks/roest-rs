@@ -158,4 +158,4 @@ pub fn convert(record: Record<'_>, mode: Scale) -> Result<Conversion> {
 }
 
 mod import;
-pub use import::Imported;
+pub use import::{Imported, Profiles};

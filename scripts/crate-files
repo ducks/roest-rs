@@ -8,6 +8,7 @@ roast-core/src/lib.rs
 roast-core/src/model.rs
 roast-core/src/profile.rs
 roast-core/src/sensors.rs
+roast-core/src/source.rs
 roast-analysis/Cargo.lock
 roast-analysis/Cargo.toml
 roast-analysis/Cargo.toml.orig
@@ -47,6 +48,7 @@ roest-client/src/query.rs
 roest-client/src/resources.rs
 roest-client/src/schema.rs
 roest-client/src/sensors.rs
+roest-client/src/source.rs
 roest-client/tests/fixtures/log.json
 roest-client/tests/fixtures/page.json
 roest-cli/Cargo.lock
