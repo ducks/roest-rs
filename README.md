@@ -17,6 +17,7 @@ POST to obtain an access token. Bearer login requires no password exchange.
 | roast-resample | Regular sampling and smoothing |
 | roast-repeatability | Within-profile repeatability |
 | roast-fingerprints | Roast curve fingerprints |
+| roast-report | Printable roast laboratory reports |
 | roest-client | ROEST API, source responses, normalization and optional SQLite |
 | roest-cli | CLI command handling and credential storage in crates/roast-cli |
 | roest-rs | Existing library entry point and roest executable at the root |
@@ -740,3 +741,14 @@ Every bin must contain data. Use 4 to 1024 bins. The vector is centered and
 scaled by its population standard deviation. Distance is the RMS difference
 of these dimensionless vectors. Positive affine temperature conversions
 preserve shape. Flat curves and incomplete coverage return errors.
+
+## Printable roast laboratory reports
+
+    roest report 2 3 --channels bt,et,ror --out comparison.html
+
+render produces a standalone HTML report with embedded SVG, recorded
+identities, phase timings, weight changes and a timing comparison against
+the first record. Use plot aliases or raw:KEY. Select compatible scales.
+An unavailable channel across the entire selection is an error. Missing
+fields display as a dash. No scripts, tracking or remote resources.
+The CLI creates a new owner-only file. Treat it as private.

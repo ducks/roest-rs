@@ -22,6 +22,7 @@ roast-quality.workspace = true
 roast-resample.workspace = true
 roast-repeatability.workspace = true
 roast-fingerprints.workspace = true
+roast-report.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 clap.workspace = true

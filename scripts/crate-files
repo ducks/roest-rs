@@ -72,6 +72,13 @@ roast-fingerprints/LICENSE-APACHE
 roast-fingerprints/LICENSE-MIT
 roast-fingerprints/README.md
 roast-fingerprints/src/lib.rs
+roast-report/Cargo.lock
+roast-report/Cargo.toml
+roast-report/Cargo.toml.orig
+roast-report/LICENSE-APACHE
+roast-report/LICENSE-MIT
+roast-report/README.md
+roast-report/src/lib.rs
 roest-client/Cargo.lock
 roest-client/Cargo.toml
 roest-client/Cargo.toml.orig

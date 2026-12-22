@@ -1,0 +1,15 @@
+[package]
+name = "roast-report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = ["crates-io"]
+description = "Printable roast laboratory reports"
+include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+
+[dependencies]
+roast-core.workspace = true
+anyhow.workspace = true
+roast-plot.workspace = true

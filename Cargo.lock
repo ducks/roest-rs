@@ -1366,6 +1366,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roast-report"
+version = "20261220.0.0"
+dependencies = [
+ "anyhow",
+ "roast-core",
+ "roast-plot",
+]
+
+[[package]]
 name = "roast-resample"
 version = "20261220.0.0"
 dependencies = [
@@ -1400,6 +1409,7 @@ dependencies = [
  "roast-plot",
  "roast-quality",
  "roast-repeatability",
+ "roast-report",
  "roast-resample",
  "roest-client",
  "rpassword",
