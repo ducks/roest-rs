@@ -51,6 +51,13 @@ roast-quality/LICENSE-APACHE
 roast-quality/LICENSE-MIT
 roast-quality/README.md
 roast-quality/src/lib.rs
+roast-resample/Cargo.lock
+roast-resample/Cargo.toml
+roast-resample/Cargo.toml.orig
+roast-resample/LICENSE-APACHE
+roast-resample/LICENSE-MIT
+roast-resample/README.md
+roast-resample/src/lib.rs
 roest-client/Cargo.lock
 roest-client/Cargo.toml
 roest-client/Cargo.toml.orig

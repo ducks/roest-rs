@@ -171,6 +171,18 @@ enum Command {
     Roast {
         id: u64,
     },
+    /// Export a regular time grid with explicit value provenance
+    Resample {
+        id: u64,
+        #[arg(long, default_value = "bt")]
+        channel: String,
+        #[arg(long, default_value_t = 1000)]
+        step_ms: u64,
+        #[arg(long, default_value_t = 2000)]
+        max_gap_ms: u64,
+        #[arg(long, default_value_t = 1)]
+        smooth: usize,
+    },
     Datapoints {
         id: u64,
     },
@@ -827,6 +839,34 @@ pub async fn run() -> Result<()> {
             }
             let r = log.value.normalize();
             output(fmt, vec![json!(r)], true, || describe(&r))
+        }
+        Command::Resample {
+            id,
+            channel,
+            step_ms,
+            max_gap_ms,
+            smooth,
+        } => {
+            let c = read_capture(&cli, api, *id).await?;
+            let rows = roast_resample::resample(
+                c.record(),
+                channel,
+                roast_resample::Grid {
+                    step_ms: *step_ms,
+                    max_gap_ms: *max_gap_ms,
+                    smooth: *smooth,
+                },
+            )?;
+            output(fmt, rows.iter().map(|r| json!(r)).collect(), false, || {
+                println!(
+                    "{id}  {channel}  {} grid points  {} interpolated  {} missing",
+                    rows.len(),
+                    rows.iter()
+                        .filter(|r| r.origin == roast_resample::Origin::Interpolated)
+                        .count(),
+                    rows.iter().filter(|r| r.value.is_none()).count()
+                );
+            })
         }
         Command::Datapoints { id } => {
             let p = match api {

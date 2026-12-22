@@ -2,7 +2,7 @@
 
 The root package roest-rs keeps the roest executable and the existing Rust
 imports. A release also ships roast-core, roast-analysis, roast-formats,
-roast-plot, roast-store, roast-quality, roest-client and roest-cli. All packages use
+roast-plot, roast-store, roast-quality, roast-resample, roest-client and roest-cli. All packages use
 the same date-based version and dual license. Nothing is published by CI.
 
 ## Prepare and verify
@@ -31,7 +31,7 @@ the same date-based version and dual license. Nothing is published by CI.
 
 Run cargo publish --workspace --locked --registry crates-io from the reviewed
 commit. Cargo orders the dependencies. For individual publication, publish
-roast-core first, then roast-analysis, roast-formats, roast-plot, roast-store and roast-quality,
+roast-core first, then roast-analysis, roast-formats, roast-plot, roast-store, roast-quality and roast-resample,
 then roest-client, roest-cli and finally roest-rs. In a partial release check
 the registry before retrying. Published versions cannot be overwritten.
 
@@ -51,5 +51,5 @@ with the same version. If workspace tests pass but tarball verification
 reports missing new APIs, clear the workspace packages' debug artifacts
 and run the checks again.
 
-    cargo clean --profile dev -p roast-core -p roast-analysis -p roast-formats -p roast-plot -p roast-store -p roast-quality -p roest-client -p roest-cli -p roest-rs
+    cargo clean --profile dev -p roast-core -p roast-analysis -p roast-formats -p roast-plot -p roast-store -p roast-quality -p roast-resample -p roest-client -p roest-cli -p roest-rs
     CARGO_NET_OFFLINE=true make release-check

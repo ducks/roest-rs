@@ -19,6 +19,7 @@ roest-client = { workspace = true, features = ["sqlite"] }
 roast-analysis = { workspace = true, optional = true }
 roast-plot.workspace = true
 roast-quality.workspace = true
+roast-resample.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 clap.workspace = true
