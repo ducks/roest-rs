@@ -650,3 +650,12 @@ Temperature mode stays explicit. A -1 reading is treated as missing, following
 the Artisan reader and statistics conventions in the upstream source.
 
 https://github.com/artisan-roaster-scope/artisan/blob/47c7b78e6abea1ac87bd044c23da5b3de4b50641/src/artisanlib/canvas.py#L2681
+
+### Offline plots
+
+`roest --raw raw plot 4387831 --channels bt,et,power --out roast.svg`
+creates a private standalone SVG. Pass multiple IDs to overlay elapsed time.
+Available channels include bt, et, drum, inlet, target, power, rpm, fan,
+airflow, pressure, ror, crack and arbitrary numeric keys via raw:KEY.
+Missing values break the trace. Compare records with compatible units.
+Annotations refer to the first roast. Existing files are never replaced.

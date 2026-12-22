@@ -96,6 +96,15 @@ enum Command {
     /// Manage local ROEST Connect credentials
     #[command(subcommand)]
     Auth(auth::Auth),
+    /// Overlay recorded channels in a standalone SVG
+    Plot {
+        #[arg(required=true,num_args=1..)]
+        ids: Vec<u64>,
+        #[arg(long, value_delimiter = ',', default_value = "bt,et")]
+        channels: Vec<String>,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// List machines and profiles observed in matching summaries
     Catalog(Filter),
     /// Show machines observed in selected logs
@@ -654,6 +663,28 @@ pub async fn run() -> Result<()> {
                     )
                 }
             })
+        }
+        Command::Plot { ids, channels, out } => {
+            use std::os::unix::fs::OpenOptionsExt;
+            let mut captures = Vec::new();
+            for id in ids {
+                captures.push(read_capture(&cli, api, *id).await?);
+            }
+            let records: Vec<_> = captures.iter().map(Capture::record).collect();
+            let names: Vec<_> = channels.iter().map(String::as_str).collect();
+            let svg = roast_plot::render(&records, &names)?;
+            let mut file = fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .mode(0o600)
+                .open(out)?;
+            file.write_all(svg.as_bytes())?;
+            output(
+                fmt,
+                vec![json!({"path":out,"roasts":ids.len()})],
+                true,
+                || println!("{}", out.display()),
+            )
         }
         Command::Catalog(f) => {
             let rows = select(&cli, api, f, false).await?;
