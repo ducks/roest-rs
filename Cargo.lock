@@ -1338,6 +1338,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roast-report"
+version = "20261220.0.0"
+dependencies = [
+ "anyhow",
+ "roast-core",
+ "roast-plot",
+]
+
+[[package]]
 name = "roast-store"
 version = "20261220.0.0"
 dependencies = [
@@ -1360,6 +1369,7 @@ dependencies = [
  "reqwest",
  "roast-analysis",
  "roast-plot",
+ "roast-report",
  "roest-client",
  "rpassword",
  "serde",

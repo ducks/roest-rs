@@ -278,6 +278,35 @@ fn profile_snapshot_survives_normalization() {
         None
     );
 }
+#[cfg(feature = "cli")]
+#[test]
+fn offline_report() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_roest"))
+            .env_clear()
+            .current_dir(tmp.path())
+            .args(["--raw", ".", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    fs::write(
+        tmp.path().join("2.json"),
+        include_bytes!("fixtures/log.json"),
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("2-points.json"),
+        include_bytes!("fixtures/points.json"),
+    )
+    .unwrap();
+    let args = ["report", "2", "--out", "lab.html"];
+    assert!(run(&args).status.success());
+    assert!(!run(&args).status.success());
+    let report = fs::read_to_string(tmp.path().join("lab.html")).unwrap();
+    assert!(report.contains("<svg") && report.contains("326.00"));
+}
 
 #[cfg(feature = "cli")]
 #[test]
