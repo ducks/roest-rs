@@ -159,3 +159,25 @@ pub fn convert(record: Record<'_>, mode: Scale) -> Result<Conversion> {
 
 mod import;
 pub use import::Imported;
+
+impl From<Scale> for roast_core::units::Unit {
+    fn from(scale: Scale) -> Self {
+        match scale {
+            Scale::C => Self::Celsius,
+            Scale::F => Self::Fahrenheit,
+        }
+    }
+}
+impl Imported {
+    /// Only declare channels whose scale is part of the profile contract.
+    pub fn units(&self) -> roast_core::units::Units {
+        let unit = self.scale.into();
+        roast_core::units::Units(
+            [
+                ("bean_temperature".into(), unit),
+                ("environmental_temperature".into(), unit),
+            ]
+            .into(),
+        )
+    }
+}

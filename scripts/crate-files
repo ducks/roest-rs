@@ -8,6 +8,7 @@ roast-core/src/lib.rs
 roast-core/src/model.rs
 roast-core/src/profile.rs
 roast-core/src/sensors.rs
+roast-core/src/units.rs
 roast-analysis/Cargo.lock
 roast-analysis/Cargo.toml
 roast-analysis/Cargo.toml.orig
