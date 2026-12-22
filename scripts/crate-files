@@ -44,6 +44,13 @@ roast-store/LICENSE-MIT
 roast-store/README.md
 roast-store/src/001.sql
 roast-store/src/lib.rs
+roast-quality/Cargo.lock
+roast-quality/Cargo.toml
+roast-quality/Cargo.toml.orig
+roast-quality/LICENSE-APACHE
+roast-quality/LICENSE-MIT
+roast-quality/README.md
+roast-quality/src/lib.rs
 roest-client/Cargo.lock
 roest-client/Cargo.toml
 roest-client/Cargo.toml.orig

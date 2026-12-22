@@ -111,6 +111,20 @@ enum Command {
     Machines(Filter),
     /// Show historical profile snapshots for each selected roast
     Profiles(Filter),
+    /// Flag timing and channel anomalies without modifying samples
+    TelemetryQuality {
+        id: u64,
+        #[arg(long, default_value = "bt")]
+        channel: String,
+        #[arg(long, default_value_t = 2000)]
+        gap_ms: u64,
+        #[arg(long)]
+        spike: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        min: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        max: Option<f64>,
+    },
     /// Inspect recorded inventory, latest score and comments for a single log
     Quality {
         id: u64,
@@ -575,6 +589,36 @@ pub async fn run() -> Result<()> {
                 println!(
                     "Linked resource {id} · {fields} fields · use --format json for private details"
                 )
+            })
+        }
+        Command::TelemetryQuality {
+            id,
+            channel,
+            gap_ms,
+            spike,
+            min,
+            max,
+        } => {
+            let c = read_capture(&cli, api, *id).await?;
+            let flags = roast_quality::inspect(
+                c.record(),
+                channel,
+                roast_quality::Limits {
+                    gap_ms: *gap_ms,
+                    spike: *spike,
+                    min: *min,
+                    max: *max,
+                },
+            )?;
+            output(fmt, flags.iter().map(|f| json!(f)).collect(), false, || {
+                println!(
+                    "{id}  {channel}  {} samples  {} findings",
+                    c.samples.len(),
+                    flags.len()
+                );
+                for f in flags {
+                    println!("row {}  {:?}  {:?}", f.row, f.elapsed_ms, f.issue);
+                }
             })
         }
         Command::Quality { id } => {
