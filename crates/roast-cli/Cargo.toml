@@ -18,6 +18,7 @@ formats = ["roest-client/formats"]
 roest-client = { workspace = true, features = ["sqlite"] }
 roast-analysis = { workspace = true, optional = true }
 roast-plot.workspace = true
+roast-fingerprints.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 clap.workspace = true

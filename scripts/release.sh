@@ -4,7 +4,7 @@ version=$(awk -F '"' '/^version =/{print $2;exit}' Cargo.toml)
 [[ $version =~ ^[0-9]{8}\.0\.[0-9]+$ ]]
 grep -Fx "## $version" CHANGELOG.md
 test "$(target/release/roest --version)" = "roest $version"
-crates=(roast-core roast-analysis roast-formats roast-plot roast-store roest-client roest-cli roest-rs)
+crates=(roast-core roast-analysis roast-formats roast-plot roast-store roast-fingerprints roest-client roest-cli roest-rs)
 bash scripts/inventory.sh >target/reviewed-files
 diff -u scripts/crate-files target/reviewed-files
 cargo package --workspace --allow-dirty --locked --registry crates-io

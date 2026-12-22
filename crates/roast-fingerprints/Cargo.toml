@@ -1,0 +1,15 @@
+[package]
+name = "roast-fingerprints"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = ["crates-io"]
+description = "Roast curve fingerprints"
+include = ["src/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+
+[dependencies]
+roast-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true

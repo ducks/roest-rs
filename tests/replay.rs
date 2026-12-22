@@ -251,6 +251,36 @@ fn configured_labels_are_independent_of_matching_values() {
     assert!(roest_rs::SensorConfig::from_value(&Value::Null).is_none());
     assert_eq!(c.roast.sensor_config, raw["sensor_config"]);
 }
+#[cfg(feature = "cli")]
+#[test]
+fn offline_fingerprints() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_roest"))
+            .env_clear()
+            .current_dir(tmp.path())
+            .args(["--raw", ".", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for id in [5, 6] {
+        let mut log: Value = serde_json::from_str(include_str!("fixtures/log.json")).unwrap();
+        log["id"] = id.into();
+        log["profile"] = "profile/1/".into();
+        fs::write(tmp.path().join(format!("{id}.json")), log.to_string()).unwrap();
+        fs::write(tmp.path().join(format!("{id}-points.json")),br#"[{"msec":0,"bt":3},{"msec":90000,"bt":2},{"msec":180000,"bt":6},{"msec":300000,"bt":7}]"#).unwrap();
+    }
+    let out = run(&["similar", "5", "6", "--bins", "4"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let matches: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(matches[0]["distance"], 0.);
+    assert!(!run(&["similar", "5", "6", "--bins", "20"]).status.success());
+}
 
 #[test]
 fn profile_snapshot_survives_normalization() {

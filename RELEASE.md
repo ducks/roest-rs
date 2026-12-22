@@ -2,12 +2,12 @@
 
 The root package roest-rs keeps the roest executable and the existing Rust
 imports. A release also ships roast-core, roast-analysis, roast-formats,
-roast-plot, roast-store, roest-client and roest-cli. All eight packages use
+roast-plot, roast-store, roast-fingerprints, roest-client and roest-cli. All packages use
 the same date-based version and dual license. Nothing is published by CI.
 
 ## Prepare and verify
 
-1. Update the workspace version and the seven local dependency versions in
+1. Update the workspace version and all local dependency versions in
    Cargo.toml together. Use YYYYMMDD.0.PATCH and increment PATCH for another
    release on the same date. A new date changes the Cargo major version.
    Update Cargo.lock, README.md and CHANGELOG.md together.
@@ -24,14 +24,14 @@ the same date-based version and dual license. Nothing is published by CI.
    directory. It may need access to the crates.io index.
 5. Run make release for local distribution archives. Check the revision,
    SHA256SUMS and extracted executable. Never distribute a dirty preview.
-   Confirm the crates.io account can publish all eight names before uploading.
+   Confirm the crates.io account can publish all workspace names before uploading.
    A dry run does not reserve package names.
 
 ## When authorized
 
 Run cargo publish --workspace --locked --registry crates-io from the reviewed
 commit. Cargo orders the dependencies. For individual publication, publish
-roast-core first, then roast-analysis, roast-formats, roast-plot and roast-store,
+roast-core first, then roast-analysis, roast-formats, roast-plot, roast-store and roast-fingerprints,
 then roest-client, roest-cli and finally roest-rs. In a partial release check
 the registry before retrying. Published versions cannot be overwritten.
 
@@ -51,5 +51,5 @@ with the same version. If workspace tests pass but tarball verification
 reports missing new APIs, clear the workspace packages' debug artifacts
 and run the checks again.
 
-    cargo clean --profile dev -p roast-core -p roast-analysis -p roast-formats -p roast-plot -p roast-store -p roest-client -p roest-cli -p roest-rs
+    cargo clean --profile dev -p roast-core -p roast-analysis -p roast-formats -p roast-plot -p roast-store -p roast-fingerprints -p roest-client -p roest-cli -p roest-rs
     CARGO_NET_OFFLINE=true make release-check
