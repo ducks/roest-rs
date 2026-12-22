@@ -14,12 +14,9 @@ pub struct SyncStatus {
     pub revision: u64,
     pub pending_refresh: bool,
 }
-#[derive(Debug, PartialEq, Eq)]
-pub enum Change {
-    Inserted,
-    Updated,
-    Unchanged,
-}
+pub use roast_core::source::Change;
+use roast_core::source::{Destination, ImportedRecord};
+use std::collections::BTreeMap;
 pub struct Entry {
     pub roast: Roast,
     pub samples: Vec<Sample>,
@@ -237,6 +234,51 @@ impl Store {
     }
 }
 
+/// Preserve every document name and exact payload. A sorted length index
+/// makes adapter iteration order irrelevant to revision comparison.
+impl Destination for Store {
+    type Error = anyhow::Error;
+    fn save(&mut self, source: &str, item: &impl ImportedRecord) -> Result<Change> {
+        ensure!(!source.trim().is_empty(), "a journal source is required");
+        let mut docs = BTreeMap::new();
+        for (name, bytes) in item.originals() {
+            ensure!(
+                !name.is_empty() && docs.insert(name, bytes).is_none(),
+                "invalid or repeated document name"
+            );
+        }
+        let mut lengths = BTreeMap::new();
+        let mut data = Vec::new();
+        for (name, bytes) in docs {
+            lengths.insert(name, bytes.len());
+            data.extend_from_slice(bytes);
+        }
+        Store::save(
+            self,
+            source,
+            item.record(),
+            &serde_json::to_vec(&lengths)?,
+            &data,
+        )
+    }
+}
+impl Entry {
+    /// Recover named originals from a source::sync import into the neutral journal.
+    pub fn documents(&self) -> Result<BTreeMap<String, &[u8]>> {
+        let lengths: BTreeMap<String, usize> = serde_json::from_slice(&self.metadata)?;
+        let mut rest = self.telemetry.as_slice();
+        let mut files = BTreeMap::new();
+        for (name, len) in lengths {
+            let (file, tail) = rest
+                .split_at_checked(len)
+                .ok_or_else(|| anyhow::anyhow!("truncated journal entry"))?;
+            files.insert(name, file);
+            rest = tail;
+        }
+        ensure!(rest.is_empty(), "trailing journal data");
+        Ok(files)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

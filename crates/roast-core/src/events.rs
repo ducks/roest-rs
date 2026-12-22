@@ -54,8 +54,8 @@ impl Marker {
     }
 }
 impl Roast {
-    /// Read explicit named markers and normalized timestamps. The start of
-    /// recording alone is only a candidate for charge. No numeric codes are interpreted.
+    /// Read explicit named markers and normalized timestamps.
+    /// Timestamp offsets are truncated to whole milliseconds. The start of recording alone is only a candidate for charge. No numeric codes are interpreted.
     pub fn markers(&self) -> Vec<Marker> {
         let mut markers = Vec::new();
         for item in self.events.as_array().into_iter().flatten() {
@@ -96,9 +96,7 @@ impl Roast {
                 let Some(at) = at else { continue };
                 let dt = at - start;
                 let t = dt.num_milliseconds();
-                if dt.subsec_nanos() % 1_000_000 == 0
-                    && !markers.iter().any(|m| m.kind == kind && m.elapsed_ms == t)
-                {
+                if !markers.iter().any(|m| m.kind == kind && m.elapsed_ms == t) {
                     markers.push(Marker {
                         kind,
                         elapsed_ms: t,

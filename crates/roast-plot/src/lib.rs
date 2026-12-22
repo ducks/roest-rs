@@ -1,6 +1,9 @@
 //! Standalone, deterministic telemetry plots. No scripts or external resources.
 use anyhow::{Result, ensure};
-use roast_core::{Record, Sample};
+use roast_core::{
+    Record, Sample,
+    units::{Unit, Units},
+};
 use std::fmt::Write;
 
 fn label(s: &str) -> String {
@@ -44,6 +47,18 @@ fn extent(mut values: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
 /// One panel per channel. All traces use elapsed seconds from their own start.
 /// Annotations describe only the first record. Supply comparable source units.
 pub fn render(records: &[Record<'_>], channels: &[&str]) -> Result<String> {
+    render_with_units(records, channels, &[])
+}
+/// Supply one declaration map per record. Mixed scales are rejected. No implicit conversions.
+pub fn render_with_units(
+    records: &[Record<'_>],
+    channels: &[&str],
+    units: &[Units],
+) -> Result<String> {
+    ensure!(
+        units.is_empty() || units.len() == records.len(),
+        "expected one unit declaration per roast"
+    );
     ensure!(
         !records.is_empty() && !channels.is_empty(),
         "select roasts and channels"
@@ -58,7 +73,10 @@ pub fn render(records: &[Record<'_>], channels: &[&str]) -> Result<String> {
     let lo = lo.min(0.);
     let hi = hi.max(lo + 1.);
     let x = |t: f64| 90. + 900. * (t - lo) / (hi - lo);
-    let top = 106 + records.len().div_ceil(5) * 22;
+    let r = records[0].roast;
+    let markers = r.markers();
+    let legend = 78 + records.len().div_ceil(5) * 22;
+    let top = legend + 52 + markers.len().div_ceil(3) * 20;
     let height = top + channels.len() * 228 + 52;
     let mut svg = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 {height}" font-family="monospace" font-size="13" fill="#382e23"><rect width="100%" height="100%" fill="#fcf8ec"/><text x="30" y="30" font-size="18" font-weight="bold">ROAST RECORD   /   elapsed seconds</text>"##
@@ -75,25 +93,32 @@ pub fn render(records: &[Record<'_>], channels: &[&str]) -> Result<String> {
         )
         .unwrap();
     }
-    let r = records[0].roast;
     let mut notes = String::from("Reference 01");
-    for (name, time) in [
-        ("dry end", r.dry_end),
-        ("first crack", r.first_crack.or(r.first_crack_event)),
-        ("drop", r.drop),
+    let metrics = &r.metrics;
+    for (phase, duration) in [
+        ("drying", metrics.drying_ms),
+        ("browning", metrics.browning_ms),
+        ("development", metrics.development_ms),
     ] {
-        if let Some((time, start)) = time.zip(r.start) {
-            let t = (time - start).num_milliseconds() as f64 / 1000.;
-            if (lo..=hi).contains(&t) {
-                write!(notes, "   {name} {t:.1}s").unwrap();
-                write!(svg,r#"<path d="M{:.2} {}v{}" stroke="{}" stroke-dasharray="4 4"><title>{name}</title></path>"#,x(t),top,channels.len()*228-52,INKS[0]).unwrap();
-            }
+        if let Some(ms) = duration {
+            write!(notes, "   {phase} {:.1}s", ms as f64 / 1000.).unwrap();
         }
     }
-    if let Some(ms) = r.metrics.development_ms {
-        write!(notes, "   development {:.1}s", ms as f64 / 1000.).unwrap();
+    write!(svg, r#"<text x="30" y="{legend}">{notes}</text>"#).unwrap();
+    for (i, m) in markers.iter().enumerate() {
+        let t = m.elapsed_ms as f64 / 1000.;
+        let text = format!("{} {t:.1}s ({:?})", m.kind.label(), m.provenance);
+        write!(
+            svg,
+            r#"<text x="{}" y="{}">{text}</text>"#,
+            30 + i % 3 * 328,
+            legend + 20 + i / 3 * 20
+        )
+        .unwrap();
+        if (lo..=hi).contains(&t) {
+            write!(svg,r#"<path d="M{:.2} {}v{}" stroke="{}" stroke-dasharray="4 4"><title>{text}</title></path>"#,x(t),top,channels.len()*228-52,INKS[0]).unwrap();
+        }
     }
-    write!(svg, r#"<text x="30" y="{}">{notes}</text>"#, top - 42).unwrap();
     for (i, &name) in channels.iter().enumerate() {
         let base = (top + i * 228) as f64;
         let (min, max) = extent(
@@ -105,10 +130,28 @@ pub fn render(records: &[Record<'_>], channels: &[&str]) -> Result<String> {
         )
         .ok_or_else(|| anyhow::anyhow!("no timed numeric values for {name}"))?;
         ensure!((max - min).is_finite(), "channel range too large");
-        let unit = match name {
-            "rpm" => "rpm",
-            "ror" => "source units/min",
-            _ => "source units",
+        let field = match name {
+            "bt" => "bean_temperature",
+            "et" => "environmental_temperature",
+            "drum" => "drum_temperature",
+            "inlet" => "inlet_temperature",
+            "target" => "target_temperature",
+            "power" => "heater_power",
+            "rpm" => "drum_rpm",
+            "pressure" => "air_pressure",
+            "ror" => "bean_rise_per_minute",
+            _ => name.strip_prefix("raw:").unwrap_or(name),
+        };
+        let declared = units.first().map(|u| u.unit(field)).unwrap_or_default();
+        ensure!(
+            units.iter().all(|u| u.unit(field) == declared),
+            "mixed units for {name}"
+        );
+        let unit = match (declared, name) {
+            (Unit::Unknown, "rpm") => "rpm",
+            (Unit::Unknown, "ror") => "source units/min",
+            (Unit::Unknown, _) => "source units",
+            (u, _) => u.symbol(),
         };
         write!(
             svg,
@@ -177,6 +220,14 @@ mod tests {
         assert!(svg.contains("&lt;script&gt;&amp;"));
         assert_eq!(svg.matches("l0 0").count(), 4);
         assert_eq!(svg.matches("L90.00").count(), 2);
+        let c = Units([("bean_temperature".into(), Unit::Celsius)].into());
+        let f = Units([("bean_temperature".into(), Unit::Fahrenheit)].into());
+        assert!(render_with_units(&rs, &["bt"], &[c.clone(), f]).is_err());
+        assert!(
+            render_with_units(&rs, &["bt"], &[c.clone(), c])
+                .unwrap()
+                .contains("°C")
+        );
         assert!(render(&rs, &["missing"]).is_err());
     }
 }
