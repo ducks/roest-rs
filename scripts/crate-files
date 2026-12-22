@@ -26,6 +26,14 @@ roast-formats/src/artisan.rs
 roast-formats/src/artisan/import.rs
 roast-formats/src/formats.rs
 roast-formats/src/lib.rs
+roast-store/Cargo.lock
+roast-store/Cargo.toml
+roast-store/Cargo.toml.orig
+roast-store/LICENSE-APACHE
+roast-store/LICENSE-MIT
+roast-store/README.md
+roast-store/src/001.sql
+roast-store/src/lib.rs
 roest-client/Cargo.lock
 roest-client/Cargo.toml
 roest-client/Cargo.toml.orig

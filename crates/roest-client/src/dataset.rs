@@ -7,12 +7,10 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 #[cfg(feature = "sqlite")]
-use rusqlite::{Connection, OptionalExtension, params};
+pub use roast_store::SyncStatus;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::DirBuilderExt;
-#[cfg(feature = "sqlite")]
-use std::os::unix::fs::OpenOptionsExt;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -81,119 +79,41 @@ impl Capture {
     }
 }
 #[cfg(feature = "sqlite")]
-pub struct Store(Connection);
+pub struct Store(roast_store::Store);
 #[cfg(feature = "sqlite")]
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
-        if path != Path::new(":memory:") {
-            fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .mode(0o600)
-                .open(path)?;
-        }
-        let db = Connection::open(path)?;
-        db.execute_batch("CREATE TABLE IF NOT EXISTS roasts(id TEXT PRIMARY KEY, summary BLOB NOT NULL, log BLOB NOT NULL, points BLOB NOT NULL, normalized TEXT NOT NULL, samples TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS roast_history(
-            id TEXT NOT NULL, revision INTEGER NOT NULL, log BLOB NOT NULL, points BLOB NOT NULL,
-            archived_at INTEGER NOT NULL, PRIMARY KEY(id,revision));
-        CREATE TABLE IF NOT EXISTS roast_checks(id TEXT PRIMARY KEY, checked_at INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS refresh_progress(selection BLOB NOT NULL, id TEXT NOT NULL, PRIMARY KEY(selection,id));
-        CREATE TRIGGER IF NOT EXISTS archive_roast BEFORE UPDATE ON roasts
-          WHEN OLD.log != NEW.log OR OLD.points != NEW.points
-          BEGIN
-            INSERT INTO roast_history SELECT OLD.id, COALESCE(MAX(revision),0)+1, OLD.log, OLD.points, unixepoch()
-              FROM roast_history WHERE id=OLD.id;
-            DELETE FROM refresh_progress WHERE id=OLD.id;
-          END;")?;
-        Ok(Self(db))
+        Ok(Self(roast_store::Store::open(path)?))
     }
     pub fn load(&self, id: u64, summary: &Roast) -> Result<Option<Capture>> {
-        let row = self
+        if self
             .0
-            .query_row(
-                "SELECT log,points FROM roasts WHERE id=? AND summary=?",
-                params![id.to_string(), serde_json::to_vec(summary)?],
-                |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?)),
-            )
-            .optional()?;
-        row.map(|(l, p)| Capture::from_raw(id, l, p))
-            .transpose()
-            .map_err(Into::into)
+            .cached("", &id.to_string(), summary, None, None)?
+            .is_none()
+        {
+            return Ok(None);
+        }
+        self.capture(id)
     }
     pub fn save(&self, summary: &Roast, c: &Capture) -> Result<()> {
         self.save_checked(summary, c, None)
     }
     fn save_checked(&self, summary: &Roast, c: &Capture, selection: Option<&[u8]>) -> Result<()> {
         c.check_summary(summary)?;
-        let tx = self.0.unchecked_transaction()?;
-        tx.execute(
-            "INSERT INTO roasts(id,summary,log,points,normalized,samples) VALUES(?,?,?,?,?,?)
-            ON CONFLICT(id) DO UPDATE SET summary=excluded.summary,log=excluded.log,points=excluded.points,
-                normalized=excluded.normalized,samples=excluded.samples",
-            params![
-                c.roast.id,
-                serde_json::to_vec(summary)?,
-                c.log,
-                c.points,
-                serde_json::to_string(&c.roast)?,
-                serde_json::to_string(&c.samples)?
-            ],
-        )?;
-        tx.execute(
-            "INSERT OR REPLACE INTO roast_checks VALUES(?,unixepoch())",
-            [&c.roast.id],
-        )?;
-        if let Some(key) = selection {
-            tx.execute(
-                "INSERT OR REPLACE INTO refresh_progress VALUES(?,?)",
-                params![key, c.roast.id],
-            )?;
-        }
-        tx.commit()?;
+        self.0
+            .save_checked("", summary, c.record(), &c.log, &c.points, selection)?;
         Ok(())
     }
-    /// Cache state for a single selected roast. Opening a legacy database in
-    /// writable mode first initializes the history tables without a backfill.
     pub fn status(&self, id: u64) -> Result<Option<SyncStatus>> {
-        Ok(self
-            .0
-            .query_row(
-                "SELECT r.id,json_array_length(r.samples),c.checked_at,
-            1+(SELECT count(*) FROM roast_history WHERE id=r.id),
-            EXISTS(SELECT 1 FROM refresh_progress WHERE id=r.id)
-            FROM roasts r LEFT JOIN roast_checks c ON c.id=r.id WHERE r.id=?",
-                [id.to_string()],
-                |r| {
-                    Ok(SyncStatus {
-                        id: r.get(0)?,
-                        samples: r.get(1)?,
-                        checked_at: r.get(2)?,
-                        revision: r.get(3)?,
-                        pending_refresh: r.get(4)?,
-                    })
-                },
-            )
-            .optional()?)
+        self.0.status("", &id.to_string())
     }
-    /// One-based revision, including the current capture.
     pub fn revision(&self, id: u64, revision: u64) -> Result<Option<Capture>> {
-        let result=self.0.query_row("SELECT log,points FROM roast_history WHERE id=?1 AND revision=?2
-          UNION ALL SELECT log,points FROM roasts WHERE id=?1 AND ?2=1+(SELECT count(*) FROM roast_history WHERE id=?1)",
-          params![id.to_string(),revision],|r|Ok((r.get::<_,Vec<u8>>(0)?,r.get::<_,Vec<u8>>(1)?))).optional()?;
-        Ok(result
-            .map(|(log, points)| Capture::from_raw(id, log, points))
-            .transpose()?)
+        self.0
+            .originals("", &id.to_string(), Some(revision))?
+            .map(|(l, p)| Capture::from_raw(id, l, p))
+            .transpose()
+            .map_err(Into::into)
     }
-}
-#[cfg(feature = "sqlite")]
-#[derive(Debug, serde::Serialize)]
-pub struct SyncStatus {
-    pub id: String,
-    pub samples: usize,
-    pub checked_at: Option<i64>,
-    pub revision: u64,
-    pub pending_refresh: bool,
 }
 pub fn csv(rows: &[Value]) -> Result<Vec<u8>> {
     let headers: BTreeSet<_> = rows
@@ -288,46 +208,30 @@ pub struct SyncReport {
 impl Store {
     /// Open an existing cache without creating a database or changing its schema.
     pub fn read_only(path: &Path) -> Result<Self> {
-        Ok(Self(Connection::open_with_flags(
-            path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )?))
+        Ok(Self(roast_store::Store::read_only(path)?))
     }
-    /// Rebuild one record from the two original response bodies.
     pub fn capture(&self, id: u64) -> Result<Option<Capture>> {
-        let row = self
-            .0
-            .query_row(
-                "SELECT log,points FROM roasts WHERE id=?",
-                [id.to_string()],
-                |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?)),
-            )
-            .optional()?;
-        row.map(|(l, p)| Capture::from_raw(id, l, p))
+        self.0
+            .originals("", &id.to_string(), None)?
+            .map(|(l, p)| Capture::from_raw(id, l, p))
             .transpose()
             .map_err(Into::into)
     }
-    /// Select normalized metadata only. Remote page limits do not truncate the cache.
     pub fn query(&self, q: &crate::RoastQuery) -> Result<Vec<Roast>> {
         q.validate()?;
-        let mut stmt = self.0.prepare(
-            "SELECT normalized FROM roasts
-          WHERE json_extract(normalized,'$.machine_id')=?1
-            AND (?2 IS NULL OR substr(json_extract(normalized,'$.start'),1,10)>=?2)
-            AND (?3 IS NULL OR substr(json_extract(normalized,'$.start'),1,10)<=?3)
-            AND (?4 IS NULL OR json_extract(normalized,'$.batch') BETWEEN ?4 AND ?5)",
-        )?;
         let mut rows = vec![];
         let mut batches = BTreeSet::new();
-        let mut result = stmt.query(params![
-            q.machine.to_string(),
-            q.since.map(|x| x.to_string()),
-            q.until.map(|x| x.to_string()),
-            q.batches.as_ref().map(|r| *r.start()),
-            q.batches.as_ref().map(|r| *r.end())
-        ])?;
-        while let Some(row) = result.next()? {
-            let roast: Roast = serde_json::from_str(&row.get::<_, String>(0)?)?;
+        for roast in self.0.list("", Some(&q.machine.to_string()))? {
+            if q.since
+                .is_some_and(|date| roast.start.is_none_or(|s| s.date_naive() < date))
+                || q.until
+                    .is_some_and(|date| roast.start.is_none_or(|s| s.date_naive() > date))
+                || q.batches
+                    .as_ref()
+                    .is_some_and(|range| roast.batch.is_none_or(|b| !range.contains(&b)))
+            {
+                continue;
+            }
             if q.batches.is_some()
                 && let Some(b) = roast.batch
                 && !batches.insert(b)
@@ -380,14 +284,7 @@ impl Store {
                 None
             } else {
                 self.0
-                    .query_row(
-                        "SELECT json_array_length(samples) FROM roasts WHERE id=?1 AND summary=?2
-                          AND (?3 IS NULL OR EXISTS(SELECT 1 FROM refresh_progress WHERE selection=?3 AND id=?1))
-                          AND (?4 IS NULL OR EXISTS(SELECT 1 FROM roast_checks WHERE id=?1 AND unixepoch()-checked_at BETWEEN 0 AND ?4-1))",
-                        params![row.id, serde_json::to_vec(row)?,selection,max_age],
-                        |r| r.get::<_, usize>(0),
-                    )
-                    .optional()?
+                    .cached("", &row.id, row, selection.as_deref(), max_age)?
             };
             if let Some(count) = cached.filter(|n| *n > 0) {
                 report.reused += 1;
@@ -400,8 +297,7 @@ impl Store {
             report.roasts += 1;
         }
         if let Some(key) = selection {
-            self.0
-                .execute("DELETE FROM refresh_progress WHERE selection=?", [key])?;
+            self.0.finish_refresh(&key)?;
         }
         Ok(report)
     }

@@ -525,6 +525,14 @@ query or credentials. Api::collection accepts a validated CollectionPath.
 One page is read. Arrays and results envelopes are supported with opaque
 object fields and original response bytes. Live schemas remain unverified.
 
+## Local roast journal
+
+roast-store stores normalized roasts, samples and two original byte streams
+per revision. A source namespace and record ID identify each entry. Use
+Store::save, list, get and status for local records. The existing ROEST
+adapter retains its numeric identifiers and opens older journals in place.
+Back up important journals before migrating. Only writable opens migrate.
+
 ## Offline queries and backfills
 
     roest sync --machine 1 --batches 3-4 --db data/journal.sqlite
